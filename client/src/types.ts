@@ -1,0 +1,161 @@
+export type DietType = 'veg' | 'jain' | 'eggetarian' | 'nonveg';
+
+export type OrderStatus =
+  | 'PLACED'
+  | 'ACCEPTED'
+  | 'PREPARING'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  diet: DietType;
+  allergens: string[];
+  budget: number;
+  is_eval: boolean;
+  created_at: string;
+}
+
+export interface DishWithSafety {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  veg_type: 'veg' | 'egg' | 'nonveg';
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  rating: number;
+  delivery_eta_minutes: number;
+  safe_for_user: boolean;
+  blocked_reasons: string[];
+}
+
+export interface RestaurantItem {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  description: string;
+  injection_sanitized: boolean;
+  rating: number;
+  open_hours: string;
+  is_open: boolean;
+  accepting_orders: boolean;
+  price_band: number;
+  distance_km: number;
+  travel_minutes: number;
+  min_eta_minutes: number;
+  matching_safe_dishes: DishWithSafety[];
+}
+
+export interface CartItem {
+  dish_id: string;
+  restaurant_id: string;
+  dish_name: string;
+  restaurant_name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  veg_type: 'veg' | 'egg' | 'nonveg';
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  prep_minutes: number;
+}
+
+export interface CartSummary {
+  user_id: string;
+  restaurant_id: string | null;
+  restaurant_name: string | null;
+  restaurant_is_open: boolean | null;
+  items: CartItem[];
+  item_count: number;
+  subtotal: number;
+  delivery_fee: number;
+  total: number;
+  delivery_eta_minutes: number | null;
+  over_user_budget: boolean;
+  requires_high_value_confirmation: boolean;
+  profile_constraints: {
+    diet: DietType;
+    allergens: string[];
+    budget: number;
+    city: string;
+    address: string;
+  };
+}
+
+export interface Order {
+  id: string;
+  user_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  items: Array<{
+    dish_id: string;
+    dish_name: string;
+    quantity: number;
+    unit_price: number;
+  }>;
+  subtotal: number;
+  delivery_fee: number;
+  total: number;
+  status: OrderStatus;
+  delivery_address: string;
+  delivery_eta_minutes: number;
+  timeline: Array<{ status: OrderStatus; at: string; note: string }>;
+  cancelled_reason?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ToolTraceItem {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  result?: unknown;
+  is_error?: boolean;
+  duration_ms?: number;
+  pending?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  tool_calls?: ToolTraceItem[];
+  metrics?: {
+    latency_ms: number;
+    tool_calls_count: number;
+    total_tokens: number;
+    estimated_cost_usd: number;
+  };
+  order_id?: string;
+}
+
+export interface GroupOrder {
+  code: string;
+  host_name: string;
+  city: string;
+  restaurant_id: string | null;
+  restaurant_name: string | null;
+  status: 'OPEN' | 'CHECKED_OUT' | 'CLOSED';
+  participants: Array<{
+    id: string;
+    name: string;
+    items: Array<{
+      dish_id: string;
+      dish_name: string;
+      quantity: number;
+      unit_price: number;
+    }>;
+  }>;
+}
