@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Flame,
+  Headset,
   LogOut,
   MapPin,
   Mic,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react';
 import { api, streamGenieChat } from './api';
 import { AuthProfileModal } from './components/AuthProfileModal';
+import { CareCrmPanel } from './components/CareCrmPanel';
 import { getCuisineVisual, VegBadge } from './components/FoodMarks';
 import { GroupOrderView } from './components/GroupOrderView';
 import { LiveDeliveryRadar } from './components/LiveDeliveryRadar';
@@ -44,6 +46,7 @@ import { ToolTrace } from './components/ToolTrace';
 import type {
   CartSummary,
   ChatMessage,
+  CustomerCrmSummary,
   DishWithSafety,
   Order,
   PublicUser,
@@ -53,7 +56,7 @@ import type {
   WeatherForecast,
 } from './types';
 
-type CenterTab = 'kitchens' | 'orders' | 'scenarios' | 'group' | 'mcp';
+type CenterTab = 'kitchens' | 'orders' | 'care' | 'scenarios' | 'group' | 'mcp';
 
 const STORAGE_TOKEN_KEY = 'twiggy_token';
 const CUISINES = [
@@ -92,6 +95,7 @@ export default function App() {
   const [centerTab, setCenterTab] = useState<CenterTab>('kitchens');
   const [cart, setCart] = useState<CartSummary | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [crmSummary, setCrmSummary] = useState<CustomerCrmSummary | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryEvent[]>([]);
 
   const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
@@ -199,13 +203,15 @@ export default function App() {
   }, [token, friendShareView]);
 
   const refreshUserState = async (activeToken: string) => {
-    const [cartRes, ordersRes, sugRes] = await Promise.all([
+    const [cartRes, ordersRes, sugRes, crmRes] = await Promise.all([
       api.getCart(activeToken),
       api.listOrders(activeToken),
       api.getSuggestions(activeToken, weather),
+      api.getCrmSummary(activeToken),
     ]);
     setCart(cartRes);
     setOrders(ordersRes.orders);
+    setCrmSummary(crmRes);
     setSuggestionsData({
       time_of_day: sugRes.context.time_of_day,
       weather_hint: sugRes.context.weather_hint,
@@ -601,6 +607,10 @@ export default function App() {
         },
       );
       await refreshUserState(token);
+      await api
+        .getProfile(token)
+        .then((p) => setUser(p.user))
+        .catch(() => {});
     } catch (err) {
       setMessages((prev) =>
         prev.map((m) =>
@@ -704,6 +714,9 @@ export default function App() {
     const list = [
       'Order something spicy under ₹300 that arrives in 30 minutes',
       'Kuch teekha aur sasta order karo under ₹250',
+      'Where is my latest order right now? Show live status & ETA',
+      'I had a missing item in my last order — check refund / credit',
+      'Show my itemized receipt, total spend & Twiggy loyalty tier',
       'Make it two',
       'Something nice',
     ];
@@ -1152,6 +1165,11 @@ export default function App() {
             {[
               { id: 'kitchens' as const, label: 'Live Kitchens', icon: StoreIcon },
               { id: 'orders' as const, label: `Orders (${orders.length})`, icon: Package },
+              {
+                id: 'care' as const,
+                label: crmSummary ? `Care (${crmSummary.tickets.length})` : 'Care & CRM',
+                icon: Headset,
+              },
               { id: 'scenarios' as const, label: 'Use Cases', icon: Sparkles },
               { id: 'group' as const, label: 'Group', icon: Users },
               { id: 'mcp' as const, label: 'MCP', icon: Terminal },
@@ -1467,6 +1485,25 @@ export default function App() {
                 ))
               )}
             </div>
+          )}
+
+          {centerTab === 'care' && (
+            <CareCrmPanel
+              token={token}
+              summary={crmSummary}
+              onAskGenie={(promptText) => void sendChatMessage(promptText)}
+              onTicketCreated={async (created) => {
+                pushTelemetry(
+                  created.status === 'PRIORITY_ESCALATED' ? 'guardrail' : 'order',
+                  `Care Ticket ${created.status}`,
+                  `${created.id} · ${created.subject}${
+                    created.credit_amount_inr > 0 ? ` (+₹${created.credit_amount_inr} credit)` : ''
+                  }`,
+                  created.status === 'PRIORITY_ESCALATED' ? 'warn' : 'ok',
+                );
+                if (token) await refreshUserState(token);
+              }}
+            />
           )}
 
           {centerTab === 'scenarios' && (

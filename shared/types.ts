@@ -168,3 +168,34 @@ export interface GroupOrder {
   created_at: string;
   expires_at: string;
 }
+
+export type SupportCategory =
+  | 'late_delivery'
+  | 'missing_item'
+  | 'wrong_item'
+  | 'quality_packaging'
+  | 'allergen_safety'
+  | 'refund_billing'
+  | 'delivery_instruction'
+  | 'general_feedback';
+
+export type SupportResolutionStatus =
+  | 'OPEN'
+  | 'AUTO_CREDITED'
+  | 'PRIORITY_ESCALATED'
+  | 'RESOLVED';
+
+export interface SupportTicket {
+  id: string;
+  user_id: string;
+  order_id?: string;
+  restaurant_name?: string;
+  category: SupportCategory;
+  subject: string;
+  description: string;
+  status: SupportResolutionStatus;
+  credit_amount_inr: number;
+  resolution_note: string;
+  created_at: string;
+  updated_at: string;
+}

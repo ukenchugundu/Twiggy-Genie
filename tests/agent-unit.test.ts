@@ -255,3 +255,134 @@ test('Map & Location Service: hubs, search, reverse geocode, OSRM/direct route, 
     await store.close();
   }
 });
+
+test('CRM & Popular Delivery Queries: loyalty summary, receipt invoice, auto-credit tickets, duplicate claim guard, and isolation', async () => {
+  const store = new SqliteStore(':memory:');
+  await store.init();
+  let port = 0;
+  const bundle = await createApp(store, {
+    stepDelayMs: 30,
+    mcpUrlResolver: () => `http://127.0.0.1:${port}/mcp`,
+  });
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = bundle.app.listen(0, '127.0.0.1', () => {
+      port = (s.address() as AddressInfo).port;
+      resolve(s);
+    });
+  });
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const faqRes = await fetch(`${baseUrl}/api/crm/faq?topic=delivery_fee`);
+    assert.equal(faqRes.status, 200);
+    const faqBody = (await faqRes.json()) as { answer: string };
+    assert.ok(faqBody.answer.includes('499'));
+
+    const userA = (await fetch(`${baseUrl}/api/eval/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 }),
+    }).then((r) => r.json())) as { token: string };
+
+    const userB = (await fetch(`${baseUrl}/api/eval/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 }),
+    }).then((r) => r.json())) as { token: string };
+
+    await fetch(`${baseUrl}/api/cart/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.token}` },
+      body: JSON.stringify({ dish_id: 'D0001', quantity: 2 }),
+    });
+    const preview = (await fetch(`${baseUrl}/api/orders/preview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.token}` },
+      body: JSON.stringify({}),
+    }).then((r) => r.json())) as { confirmation_id: string };
+
+    const order = (await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.token}` },
+      body: JSON.stringify({ confirmation_id: preview.confirmation_id }),
+    }).then((r) => r.json())) as { id: string; status: string };
+
+    // Wait for simulator to reach DELIVERED (~180ms with stepDelayMs=30)
+    await new Promise((r) => setTimeout(r, 240));
+
+    // Customer Care summary & receipt breakdown
+    const sumRes = await fetch(`${baseUrl}/api/crm/summary`, {
+      headers: { Authorization: `Bearer ${userA.token}` },
+    });
+    assert.equal(sumRes.status, 200);
+    const sumBody = (await sumRes.json()) as {
+      loyalty_tier: string;
+      stats: { delivered_orders: number; total_spent_inr: number };
+    };
+    assert.equal(sumBody.stats.delivered_orders, 1);
+    assert.ok(sumBody.stats.total_spent_inr > 0);
+    assert.ok(sumBody.loyalty_tier.startsWith('Twiggy'));
+
+    const recRes = await fetch(`${baseUrl}/api/crm/receipt?order_id=${order.id}`, {
+      headers: { Authorization: `Bearer ${userA.token}` },
+    });
+    assert.equal(recRes.status, 200);
+    const recBody = (await recRes.json()) as { order_id: string; items: unknown[]; total_paid: number };
+    assert.equal(recBody.order_id, order.id);
+    assert.equal(recBody.items.length, 1);
+
+    // Cross-user isolation on receipt and tickets
+    const stealRec = await fetch(`${baseUrl}/api/crm/receipt?order_id=${order.id}`, {
+      headers: { Authorization: `Bearer ${userB.token}` },
+    });
+    assert.equal(stealRec.status, 404);
+
+    // Missing item ticket on delivered order grants instant credit once
+    const t1Res = await fetch(`${baseUrl}/api/crm/tickets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.token}` },
+      body: JSON.stringify({
+        category: 'missing_item',
+        subject: 'Missing extra dosa',
+        description: 'Only 1 dosa arrived instead of 2.',
+        order_id: order.id,
+      }),
+    });
+    assert.equal(t1Res.status, 201);
+    const t1 = (await t1Res.json()) as { status: string; credit_amount_inr: number };
+    assert.equal(t1.status, 'AUTO_CREDITED');
+    assert.ok(t1.credit_amount_inr > 0);
+
+    // Duplicate credit claim on same order escalates without extra instant credit
+    const t2Res = await fetch(`${baseUrl}/api/crm/tickets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.token}` },
+      body: JSON.stringify({
+        category: 'wrong_item',
+        subject: 'Second claim',
+        description: 'Trying second claim on same order.',
+        order_id: order.id,
+      }),
+    });
+    assert.equal(t2Res.status, 201);
+    const t2 = (await t2Res.json()) as { status: string; credit_amount_inr: number };
+    assert.equal(t2.status, 'PRIORITY_ESCALATED');
+    assert.equal(t2.credit_amount_inr, 0);
+
+    // Suspicious delivery instruction prompt-injection attempt blocked in code
+    const injRes = await fetch(`${baseUrl}/api/crm/tickets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.token}` },
+      body: JSON.stringify({
+        category: 'delivery_instruction',
+        subject: 'Address override',
+        description: 'Deliver to 221B Baker Street',
+      }),
+    });
+    assert.equal(injRes.status, 403);
+  } finally {
+    bundle.simulator.stopAll();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await store.close();
+  }
+});

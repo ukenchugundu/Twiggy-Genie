@@ -68,7 +68,6 @@ export function LiveDeliveryRadar({
   const [locSearching, setLocSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
 
-  const [hubs, setHubs] = useState<LocationSuggestion[]>([]);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [locationNotice, setLocationNotice] = useState('');
   const [outOfZoneGps, setOutOfZoneGps] = useState<ReverseGeocodeResult | null>(null);
@@ -82,22 +81,6 @@ export function LiveDeliveryRadar({
   const userLat = user?.lat ?? 12.96801;
   const userLng = user?.lng ?? 77.5871;
   const userCity = user?.city ?? 'Bengaluru';
-
-  // Load curated city neighborhoods for quick relocation
-  useEffect(() => {
-    let active = true;
-    api
-      .getLocationHubs(userCity)
-      .then((res) => {
-        if (active) setHubs(res.hubs);
-      })
-      .catch(() => {
-        if (active) setHubs([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [userCity]);
 
   // Debounced geocoding search via backend /api/location/search
   useEffect(() => {
@@ -400,24 +383,6 @@ export function LiveDeliveryRadar({
               Locate Me
             </button>
           </div>
-
-          {hubs.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
-              <span className="shrink-0 font-mono text-[10px] uppercase text-stone-500">
-                Quick Pins:
-              </span>
-              {hubs.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => void handleSelectSuggestion(h)}
-                  className="shrink-0 rounded-full border border-[#2A2620] bg-[#0E0D0B] px-2.5 py-0.5 text-[10px] font-semibold text-stone-300 hover:border-[#FF6B2B] hover:text-white transition"
-                >
-                  {h.label}
-                </button>
-              ))}
-            </div>
-          )}
 
           {outOfZoneGps && (
             <div

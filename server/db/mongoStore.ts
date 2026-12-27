@@ -7,6 +7,7 @@ import type {
   Order,
   OrderConfirmation,
   Restaurant,
+  SupportTicket,
   User,
 } from '../../shared/types.js';
 import type { Store } from './store.js';
@@ -38,6 +39,8 @@ export class MongoStore implements Store {
       this.db.collection<Order>('orders').createIndex({ user_id: 1, created_at: -1 }),
       this.db.collection<ChatSession>('chat_sessions').createIndex({ id: 1, user_id: 1 }, { unique: true }),
       this.db.collection<GroupOrder>('group_orders').createIndex({ code: 1 }, { unique: true }),
+      this.db.collection<SupportTicket>('support_tickets').createIndex({ id: 1 }, { unique: true }),
+      this.db.collection<SupportTicket>('support_tickets').createIndex({ user_id: 1, created_at: -1 }),
     ]);
   }
 
@@ -308,5 +311,28 @@ export class MongoStore implements Store {
       .collection<GroupOrder>('group_orders')
       .updateOne({ code: group.code }, { $set: group }, { upsert: true });
     return group;
+  }
+
+  async createSupportTicket(ticket: SupportTicket): Promise<SupportTicket> {
+    await this.db
+      .collection<SupportTicket>('support_tickets')
+      .insertOne(this.omitUndefined({ ...ticket }));
+    return ticket;
+  }
+
+  async getSupportTicketById(id: string): Promise<SupportTicket | null> {
+    const doc = await this.db
+      .collection<SupportTicket>('support_tickets')
+      .findOne({ id }, { projection: { _id: 0 } });
+    return this.stripId(doc);
+  }
+
+  async listSupportTicketsByUser(userId: string): Promise<SupportTicket[]> {
+    const docs = await this.db
+      .collection<SupportTicket>('support_tickets')
+      .find({ user_id: userId }, { projection: { _id: 0 } })
+      .sort({ created_at: -1 })
+      .toArray();
+    return docs.map((d) => this.stripId(d)!);
   }
 }

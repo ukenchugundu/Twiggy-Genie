@@ -10,10 +10,12 @@ import { createMcpRouter } from './mcp/router.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createCommerceRouter } from './routes/commerce.js';
+import { createCrmRouter } from './routes/crm.js';
 import { createGroupOrdersRouter } from './routes/groupOrders.js';
 import { createLocationRouter } from './routes/location.js';
 import { AuthService } from './services/auth.js';
 import { CommerceService } from './services/commerce.js';
+import { CrmService } from './services/crm.js';
 import { OrderSimulator } from './services/orderSimulator.js';
 
 export interface AppBundle {
@@ -42,6 +44,7 @@ export async function createApp(
 
   const authService = new AuthService(store);
   const commerce = new CommerceService(store, simulator);
+  const crm = new CrmService(store);
   const genie = new GenieAgent(
     store,
     commerce,
@@ -77,6 +80,7 @@ export async function createApp(
   app.use('/api/eval', evalRouter);
   app.use('/api/profile', profileRouter);
   app.use('/api/location', createLocationRouter());
+  app.use('/api/crm', createCrmRouter(authService, crm));
   app.use('/api', createCommerceRouter(store, authService, commerce, simulator));
   app.use('/api/chat', createChatRouter(store, authService, genie));
   app.use('/api/group-orders', createGroupOrdersRouter(store, authService, commerce));

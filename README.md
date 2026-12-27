@@ -27,7 +27,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, confirmation ID d
   - **Hinglish**: Natural support for Hinglish queries (`"teekha"`, `"sasta"`, `"jaldi"`, `"kam mirchi"`, `"do plate"`).
   - **Group Orders**: Create a shareable `/?group=GRP-XXXX` link where friends add items and the host imports the basket through dietary/allergen guardrails.
   - **Time-of-Day & Weather Suggestions**: Context-aware meal suggestions by IST hour and Open-Meteo live weather telemetry.
-  - **Location Service & Live Dispatch Radar (`server/services/location.ts`, `client/src/components/LiveDeliveryRadar.tsx`)**: Browser GPS `Locate Me`, OpenStreetMap Nominatim address search & reverse geocoding (`/api/location/*`), quick city neighborhood pins, OSRM road-distance/ETA computation, and animated live SVG delivery radar.
+  - **Location Service & Live Dispatch Radar (`server/services/location.ts`, `client/src/components/LiveDeliveryRadar.tsx`)**: Browser GPS `Locate Me`, OpenStreetMap Nominatim address search & reverse geocoding (`/api/location/*`), OSRM road-distance/ETA computation, and animated live SVG delivery radar.
+  - **Customer Relationship (CRM) & Popular Delivery Queries (`server/services/crm.ts`, `server/routes/crm.ts`, `client/src/components/CareCrmPanel.tsx`)**: Integrated directly into Genie (`crm_*` tools while keeping `/mcp` strictly at its 8 required tools) and the Care & CRM tab: loyalty tiers, GST itemized receipts, missing/wrong item & late-delivery support tickets with automatic goodwill credit guardrails, rider delivery instructions, and popular delivery FAQs.
 
 ---
 
@@ -123,7 +124,7 @@ npm run dev
 npm test
 ```
 
-Runs `5` test suites (`tests/commerce-mcp.test.ts` and `tests/agent-unit.test.ts`) verifying:
+Runs `6` test suites (`tests/commerce-mcp.test.ts` and `tests/agent-unit.test.ts`) verifying:
 - Signup/login, profile updates, and cross-user isolation
 - ETA filtering and closed-restaurant blocking (`R013`)
 - Real `@modelcontextprotocol/sdk` `Client` + `StreamableHTTPClientTransport` over `/mcp`

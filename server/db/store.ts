@@ -6,6 +6,7 @@ import type {
   Order,
   OrderConfirmation,
   Restaurant,
+  SupportTicket,
   User,
 } from '../../shared/types.js';
 
@@ -56,4 +57,9 @@ export interface Store {
   createGroupOrder(group: GroupOrder): Promise<GroupOrder>;
   getGroupOrder(code: string): Promise<GroupOrder | null>;
   saveGroupOrder(group: GroupOrder): Promise<GroupOrder>;
+
+  // Customer relationship & support tickets
+  createSupportTicket(ticket: SupportTicket): Promise<SupportTicket>;
+  getSupportTicketById(id: string): Promise<SupportTicket | null>;
+  listSupportTicketsByUser(userId: string): Promise<SupportTicket[]>;
 }

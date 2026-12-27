@@ -227,3 +227,87 @@ export interface GroupOrder {
     }>;
   }>;
 }
+
+export type SupportCategory =
+  | 'late_delivery'
+  | 'missing_item'
+  | 'wrong_item'
+  | 'quality_packaging'
+  | 'allergen_safety'
+  | 'refund_billing'
+  | 'delivery_instruction'
+  | 'general_feedback';
+
+export type SupportResolutionStatus =
+  | 'OPEN'
+  | 'AUTO_CREDITED'
+  | 'PRIORITY_ESCALATED'
+  | 'RESOLVED';
+
+export interface SupportTicket {
+  id: string;
+  user_id: string;
+  order_id?: string;
+  restaurant_name?: string;
+  category: SupportCategory;
+  subject: string;
+  description: string;
+  status: SupportResolutionStatus;
+  credit_amount_inr: number;
+  resolution_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomerCrmSummary {
+  user_id: string;
+  name: string;
+  city: string;
+  loyalty_tier: 'Twiggy Bronze' | 'Twiggy Silver' | 'Twiggy Gold' | 'Twiggy Black VIP';
+  next_tier_hint: string;
+  stats: {
+    total_orders: number;
+    active_orders: number;
+    delivered_orders: number;
+    cancelled_orders: number;
+    total_spent_inr: number;
+    avg_order_value_inr: number;
+    total_credits_inr: number;
+  };
+  favorite_restaurants: Array<{ restaurant_id: string; restaurant_name: string; count: number }>;
+  favorite_dishes: Array<{ dish_name: string; restaurant_name: string; count: number }>;
+  recent_orders: Array<{
+    id: string;
+    restaurant_name: string;
+    status: OrderStatus;
+    total: number;
+    delivery_eta_minutes: number;
+    created_at: string;
+    items_summary: string;
+  }>;
+  tickets: SupportTicket[];
+  delivery_policies: Record<string, string>;
+}
+
+export interface OrderReceiptBreakdown {
+  order_id: string;
+  restaurant_name: string;
+  status: OrderStatus;
+  created_at: string;
+  delivery_address: string;
+  notes?: string;
+  items: Array<{
+    dish_id: string;
+    dish_name: string;
+    quantity: number;
+    unit_price: number;
+    line_total: number;
+  }>;
+  subtotal: number;
+  delivery_fee: number;
+  total_paid: number;
+  gst_included_estimate: number;
+  credits_issued_on_order: number;
+  net_effective_spend: number;
+  timeline: Array<{ status: OrderStatus; at: string; note: string }>;
+}

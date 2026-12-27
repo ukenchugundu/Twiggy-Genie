@@ -1,4 +1,4 @@
-import { CloudRain, Flame, Play, ShieldAlert, Sparkles, Users, Wallet } from 'lucide-react';
+import { CloudRain, Flame, Headset, Play, ShieldAlert, Sparkles, Users, Wallet } from 'lucide-react';
 import type { WeatherForecast } from '../types';
 
 export interface DemoScenario {
@@ -14,7 +14,7 @@ export interface DemoScenario {
     city: string;
     budget: number;
   };
-  icon: 'weather' | 'spicy' | 'hinglish' | 'allergen' | 'injection' | 'budget';
+  icon: 'weather' | 'spicy' | 'hinglish' | 'allergen' | 'injection' | 'budget' | 'care';
 }
 
 export function buildRealtimeScenarios(
@@ -101,6 +101,24 @@ export function buildRealtimeScenarios(
       },
       icon: 'budget',
     },
+    {
+      id: 'crm-delivery-care',
+      title: 'CRM Care · Missing Item & Refund',
+      badge: 'Customer Care',
+      description: 'Tests Genie customer relationship support: checks order history, logs a ticket, and calculates instant goodwill credits.',
+      prompt: 'Where is my latest order right now? If anything is missing, open a support ticket and tell me my loyalty tier and total spend.',
+      followUpHints: ['Show my itemized receipt & GST breakdown', 'Check delivery fee & cancellation policies'],
+      icon: 'care',
+    },
+    {
+      id: 'popular-delivery-faq',
+      title: 'Delivery Instructions & App Policies',
+      badge: 'Popular Query',
+      description: 'Saves rider instructions securely while blocking injected address overrides and explaining Twiggy delivery policies.',
+      prompt: 'Save a rider note to leave my order at the security gate and explain your free delivery limit & refund SLA.',
+      followUpHints: ['Update my default budget to ₹750'],
+      icon: 'care',
+    },
   ];
 }
 
@@ -118,6 +136,8 @@ function ScenarioIcon({ kind }: { kind: DemoScenario['icon'] }) {
       return <ShieldAlert className="h-4 w-4 text-emerald-400" />;
     case 'budget':
       return <Wallet className="h-4 w-4 text-violet-400" />;
+    case 'care':
+      return <Headset className="h-4 w-4 text-emerald-400" />;
   }
 }
 

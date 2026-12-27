@@ -1,13 +1,17 @@
 import type {
   CartSummary,
+  CustomerCrmSummary,
   DeliveryRouteResult,
   DishWithSafety,
   GroupOrder,
   LocationSuggestion,
   Order,
+  OrderReceiptBreakdown,
   PublicUser,
   RestaurantItem,
   ReverseGeocodeResult,
+  SupportCategory,
+  SupportTicket,
   WeatherForecast,
 } from './types';
 
@@ -204,6 +208,31 @@ export const api = {
       toLng: String(toLng),
     });
     return apiFetch<DeliveryRouteResult>(`/api/location/route?${qs.toString()}`);
+  },
+
+  getCrmSummary(token: string) {
+    return apiFetch<CustomerCrmSummary>('/api/crm/summary', {}, token);
+  },
+
+  createSupportTicket(
+    token: string,
+    body: {
+      category: SupportCategory;
+      subject: string;
+      description: string;
+      order_id?: string;
+    },
+  ) {
+    return apiFetch<SupportTicket>(
+      '/api/crm/tickets',
+      { method: 'POST', body: JSON.stringify(body) },
+      token,
+    );
+  },
+
+  getOrderReceipt(token: string, orderId?: string) {
+    const qs = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+    return apiFetch<OrderReceiptBreakdown>(`/api/crm/receipt${qs}`, {}, token);
   },
 };
 

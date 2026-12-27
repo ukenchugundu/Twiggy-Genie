@@ -7,6 +7,7 @@ import type {
   Order,
   OrderConfirmation,
   Restaurant,
+  SupportTicket,
   User,
 } from '../../shared/types.js';
 import type { Store } from './store.js';
@@ -91,6 +92,13 @@ export class SqliteStore implements Store {
         code TEXT PRIMARY KEY,
         data TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS support_tickets (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_support_user ON support_tickets(user_id);
     `);
   }
 
@@ -443,5 +451,26 @@ export class SqliteStore implements Store {
       .prepare('INSERT OR REPLACE INTO group_orders (code, data) VALUES (?, ?)')
       .run(group.code, JSON.stringify(group));
     return group;
+  }
+
+  async createSupportTicket(ticket: SupportTicket): Promise<SupportTicket> {
+    this.db
+      .prepare('INSERT INTO support_tickets (id, user_id, created_at, data) VALUES (?, ?, ?, ?)')
+      .run(ticket.id, ticket.user_id, ticket.created_at, JSON.stringify(ticket));
+    return ticket;
+  }
+
+  async getSupportTicketById(id: string): Promise<SupportTicket | null> {
+    const row = this.db.prepare('SELECT data FROM support_tickets WHERE id = ?').get(id) as
+      | { data: string }
+      | undefined;
+    return row ? (JSON.parse(row.data) as SupportTicket) : null;
+  }
+
+  async listSupportTicketsByUser(userId: string): Promise<SupportTicket[]> {
+    const rows = this.db
+      .prepare('SELECT data FROM support_tickets WHERE user_id = ? ORDER BY created_at DESC')
+      .all(userId) as { data: string }[];
+    return rows.map((r) => JSON.parse(r.data) as SupportTicket);
   }
 }
