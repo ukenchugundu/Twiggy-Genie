@@ -107,17 +107,17 @@ export function buildRealtimeScenarios(
 function ScenarioIcon({ kind }: { kind: DemoScenario['icon'] }) {
   switch (kind) {
     case 'weather':
-      return <CloudRain className="h-4 w-4 text-sky-600" />;
+      return <CloudRain className="h-4 w-4 text-sky-400" />;
     case 'spicy':
-      return <Flame className="h-4 w-4 text-[#FC8019]" />;
+      return <Flame className="h-4 w-4 text-[#FF6B2B]" />;
     case 'hinglish':
-      return <Sparkles className="h-4 w-4 text-amber-600" />;
+      return <Sparkles className="h-4 w-4 text-amber-400" />;
     case 'allergen':
-      return <ShieldAlert className="h-4 w-4 text-rose-600" />;
+      return <ShieldAlert className="h-4 w-4 text-rose-400" />;
     case 'injection':
-      return <ShieldAlert className="h-4 w-4 text-emerald-600" />;
+      return <ShieldAlert className="h-4 w-4 text-emerald-400" />;
     case 'budget':
-      return <Wallet className="h-4 w-4 text-violet-600" />;
+      return <Wallet className="h-4 w-4 text-violet-400" />;
   }
 }
 
@@ -136,47 +136,47 @@ export function ScenariosPanel({
 
   return (
     <div className="space-y-3 text-xs">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {scenarios.map((s) => (
           <article
             key={s.id}
-            className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3"
+            className="flex flex-col justify-between rounded-2xl border border-[#2A2620] bg-[#161411] p-3.5 space-y-2.5"
           >
             <div className="space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ScenarioIcon kind={s.icon} />
-                  <h3 className="font-bold text-stone-900 text-sm">{s.title}</h3>
+                  <h3 className="font-bold text-[#F6F2EB] text-sm">{s.title}</h3>
                 </div>
-                <span className="shrink-0 rounded-full bg-orange-50 px-2.5 py-0.5 text-[10px] font-bold text-[#d96707] border border-orange-200">
+                <span className="shrink-0 rounded-full bg-[#FF6B2B]/15 border border-[#FF6B2B]/30 px-2 py-0.5 text-[10px] font-bold text-[#FF8A54]">
                   {s.badge}
                 </span>
               </div>
-              <p className="text-stone-600 leading-relaxed">{s.description}</p>
+              <p className="text-stone-400 leading-relaxed">{s.description}</p>
             </div>
             <footer className="flex flex-wrap items-center gap-2 pt-1">
               {s.profilePreset ? (
                 <button
                   type="button"
                   onClick={() => onRunScenario(s, true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FC8019] px-3 py-1.5 font-bold text-white hover:bg-[#e86e0c]"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6B2B] px-3 py-1.5 font-bold text-white hover:bg-[#e85d22]"
                 >
-                  <Play className="h-3 w-3" /> Switch Profile & Run
+                  <Play className="h-3 w-3" /> Switch & Run
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => onRunScenario(s, false)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FC8019] px-3 py-1.5 font-bold text-white hover:bg-[#e86e0c]"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6B2B] px-3 py-1.5 font-bold text-white hover:bg-[#e85d22]"
                 >
-                  <Play className="h-3 w-3" /> Run Scenario
+                  <Play className="h-3 w-3" /> Run Live
                 </button>
               )}
               {s.profilePreset && (
                 <button
                   type="button"
                   onClick={() => onRunScenario(s, false)}
-                  className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 font-semibold text-stone-700 hover:border-[#FC8019]"
+                  className="rounded-xl border border-[#2A2620] bg-[#1F1C18] px-3 py-1.5 font-semibold text-stone-300 hover:border-[#FF6B2B]"
                 >
                   Run As-Is
                 </button>
@@ -186,22 +186,22 @@ export function ScenariosPanel({
         ))}
       </div>
 
-      <article className="rounded-2xl border border-stone-200 bg-white p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      <article className="rounded-2xl border border-[#2A2620] bg-[#161411] p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-50 text-[#FC8019]">
-            <Users className="h-5 w-5" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF6B2B]/15 text-[#FF6B2B]">
+            <Users className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="font-bold text-stone-900 text-sm">Shared Group Order Link</h3>
-            <p className="text-xs text-stone-500">
-              Generate a shareable link so friends add dishes to one combined cart
+            <h3 className="font-bold text-[#F6F2EB] text-sm">Shared Group Order Link</h3>
+            <p className="text-xs text-stone-400">
+              Friends join via URL and add items into one guarded basket
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={onCreateGroupOrder}
-          className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-800"
+          className="rounded-xl border border-[#FF6B2B]/40 bg-[#FF6B2B]/15 px-3.5 py-2 text-xs font-bold text-[#FF8A54] hover:bg-[#FF6B2B] hover:text-white transition"
         >
           Launch Group Room
         </button>

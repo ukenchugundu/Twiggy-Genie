@@ -121,19 +121,19 @@ export function AuthProfileModal({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="m-auto w-full max-w-lg rounded-3xl border border-stone-200 bg-white p-6 text-stone-900 shadow-2xl"
+      className="m-auto w-full max-w-lg rounded-3xl border border-[#2A2620] bg-[#161411] p-6 text-[#F6F2EB] shadow-2xl"
     >
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FC8019]/15 text-[#FC8019]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FF6B2B]/15 text-[#FF6B2B] border border-[#FF6B2B]/30">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h1 id={titleId} className="text-lg font-bold text-stone-900">
-              {mode === 'profile' ? 'Delivery Address & Dietary Firewall' : 'Welcome to Twiggy Genie'}
+            <h1 id={titleId} className="text-lg font-bold text-[#F6F2EB]">
+              {mode === 'profile' ? 'Telemetry & Dietary Firewall' : 'Launch Twiggy Genie Cockpit'}
             </h1>
-            <p className="text-xs text-stone-500">
-              Your diet & allergen rules are enforced in code on every order
+            <p className="text-xs text-stone-400">
+              MCP guardrails enforce your diet, allergens & budget in code
             </p>
           </div>
         </div>
@@ -142,7 +142,7 @@ export function AuthProfileModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-full p-2 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+            className="rounded-full p-2 text-stone-400 hover:bg-[#23201B] hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -150,12 +150,12 @@ export function AuthProfileModal({
       </div>
 
       {mode === 'auth' && (
-        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1 mb-4 text-xs font-semibold">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#0E0D0B] border border-[#2A2620] p-1 mb-4 text-xs font-semibold">
           <button
             type="button"
             onClick={() => setTab('demo')}
             className={`flex items-center justify-center gap-1.5 rounded-xl py-2 transition ${
-              tab === 'demo' ? 'bg-white text-[#FC8019] shadow-sm' : 'text-stone-500 hover:text-stone-800'
+              tab === 'demo' ? 'bg-[#FF6B2B] text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -165,7 +165,7 @@ export function AuthProfileModal({
             type="button"
             onClick={() => setTab('login')}
             className={`flex items-center justify-center gap-1.5 rounded-xl py-2 transition ${
-              tab === 'login' ? 'bg-white text-[#FC8019] shadow-sm' : 'text-stone-500 hover:text-stone-800'
+              tab === 'login' ? 'bg-[#FF6B2B] text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
             }`}
           >
             <LogIn className="h-3.5 w-3.5" />
@@ -175,7 +175,7 @@ export function AuthProfileModal({
             type="button"
             onClick={() => setTab('signup')}
             className={`flex items-center justify-center gap-1.5 rounded-xl py-2 transition ${
-              tab === 'signup' ? 'bg-white text-[#FC8019] shadow-sm' : 'text-stone-500 hover:text-stone-800'
+              tab === 'signup' ? 'bg-[#FF6B2B] text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
             }`}
           >
             <UserPlus className="h-3.5 w-3.5" />
@@ -188,7 +188,7 @@ export function AuthProfileModal({
         {mode === 'auth' && (tab === 'login' || tab === 'signup') && (
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor={`${baseId}-email`} className="block text-xs font-medium text-stone-600 mb-1">
+              <label htmlFor={`${baseId}-email`} className="block text-xs font-medium text-stone-400 mb-1">
                 Email
               </label>
               <input
@@ -199,11 +199,11 @@ export function AuthProfileModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-stone-900"
+                className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
               />
             </div>
             <div>
-              <label htmlFor={`${baseId}-pwd`} className="block text-xs font-medium text-stone-600 mb-1">
+              <label htmlFor={`${baseId}-pwd`} className="block text-xs font-medium text-stone-400 mb-1">
                 Password
               </label>
               <input
@@ -215,7 +215,7 @@ export function AuthProfileModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••"
-                className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-stone-900"
+                className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
               />
             </div>
           </div>
@@ -225,7 +225,7 @@ export function AuthProfileModal({
           <>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label htmlFor={`${baseId}-name`} className="block text-xs font-medium text-stone-600 mb-1">
+                <label htmlFor={`${baseId}-name`} className="block text-xs font-medium text-stone-400 mb-1">
                   Name
                 </label>
                 <input
@@ -234,18 +234,18 @@ export function AuthProfileModal({
                   autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-stone-900"
+                  className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
                 />
               </div>
               <div>
-                <label htmlFor={`${baseId}-city`} className="block text-xs font-medium text-stone-600 mb-1">
+                <label htmlFor={`${baseId}-city`} className="block text-xs font-medium text-stone-400 mb-1">
                   City
                 </label>
                 <select
                   id={`${baseId}-city`}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-stone-900"
+                  className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
                 >
                   {CITIES.map((c) => (
                     <option key={c} value={c}>
@@ -255,7 +255,7 @@ export function AuthProfileModal({
                 </select>
               </div>
               <div>
-                <label htmlFor={`${baseId}-budget`} className="block text-xs font-medium text-stone-600 mb-1">
+                <label htmlFor={`${baseId}-budget`} className="block text-xs font-medium text-stone-400 mb-1">
                   Budget (₹)
                 </label>
                 <input
@@ -265,13 +265,13 @@ export function AuthProfileModal({
                   max={50000}
                   value={budget}
                   onChange={(e) => setBudget(Number(e.target.value))}
-                  className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-stone-900"
+                  className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor={`${baseId}-addr`} className="block text-xs font-medium text-stone-600 mb-1">
+              <label htmlFor={`${baseId}-addr`} className="block text-xs font-medium text-stone-400 mb-1">
                 Delivery Address (optional — defaults to city center)
               </label>
               <input
@@ -281,12 +281,12 @@ export function AuthProfileModal({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder={`e.g. Indiranagar 100ft Rd, ${city}`}
-                className="w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-stone-900"
+                className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
               />
             </div>
 
             <div>
-              <span className="block text-xs font-medium text-stone-600 mb-1.5">Dietary Preference</span>
+              <span className="block text-xs font-medium text-stone-400 mb-1.5">Dietary Preference</span>
               <div className="grid grid-cols-4 gap-2">
                 {DIETS.map((d) => (
                   <button
@@ -296,8 +296,8 @@ export function AuthProfileModal({
                     aria-pressed={diet === d.value}
                     className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
                       diet === d.value
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
-                        : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                        : 'border-[#2A2620] bg-[#0E0D0B] text-stone-400 hover:border-stone-600'
                     }`}
                   >
                     {d.label}
@@ -307,8 +307,8 @@ export function AuthProfileModal({
             </div>
 
             <div>
-              <span className="block text-xs font-medium text-stone-600 mb-1.5">
-                Allergens to Block (strict code-level firewall)
+              <span className="block text-xs font-medium text-stone-400 mb-1.5">
+                Allergens to Block (code-level firewall)
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {ALLERGENS.map((a) => {
@@ -321,8 +321,8 @@ export function AuthProfileModal({
                       aria-pressed={active}
                       className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                         active
-                          ? 'border-rose-500 bg-rose-50 text-rose-700'
-                          : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                          ? 'border-rose-500 bg-rose-500/15 text-rose-300'
+                          : 'border-[#2A2620] bg-[#0E0D0B] text-stone-400 hover:border-stone-600'
                       }`}
                     >
                       {active ? `✕ ${a}` : a}
@@ -335,7 +335,7 @@ export function AuthProfileModal({
         )}
 
         {error && (
-          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
             {error}
           </div>
         )}
@@ -344,14 +344,14 @@ export function AuthProfileModal({
           type="submit"
           disabled={loading}
           autoFocus
-          className="w-full rounded-xl bg-[#FC8019] py-2.5 font-bold text-white shadow-sm hover:bg-[#e86e0c] disabled:opacity-50"
+          className="w-full rounded-xl bg-[#FF6B2B] py-2.5 font-bold text-white shadow-sm hover:bg-[#e85d22] disabled:opacity-50"
         >
           {loading
-            ? 'Setting up...'
+            ? 'Connecting...'
             : mode === 'profile'
-              ? 'Save Delivery Profile'
+              ? 'Save Firewall Profile'
               : tab === 'demo'
-                ? 'Start Ordering Now'
+                ? 'Launch Live Cockpit'
                 : tab === 'login'
                   ? 'Log In'
                   : 'Create Account'}

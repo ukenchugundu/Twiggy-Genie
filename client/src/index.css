@@ -2,7 +2,7 @@
 
 @layer base {
   :where(a:any-link, button, input, select, textarea):focus-visible {
-    outline: 2px solid #fc8019;
+    outline: 2px solid #ff6b2b;
     outline-offset: 2px;
   }
 
@@ -11,9 +11,47 @@
   }
 
   dialog::backdrop {
-    background: rgba(17, 24, 39, 0.55);
-    backdrop-filter: blur(4px);
+    background: rgba(8, 7, 6, 0.72);
+    backdrop-filter: blur(6px);
     overflow: hidden;
     overscroll-behavior: contain;
+  }
+}
+
+@keyframes radarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.radar-sweep {
+  transform-origin: 200px 120px;
+}
+
+.radar-sweep--active {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: radarSweep 9s linear infinite;
+  }
+}
+
+.pulse-ring--active {
+  transform-origin: center;
+  transform-box: fill-box;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pulseRing 2.4s ease-out infinite;
   }
 }

@@ -48,6 +48,8 @@ export interface RestaurantItem {
   cuisine: string;
   description: string;
   injection_sanitized: boolean;
+  lat?: number;
+  lng?: number;
   rating: number;
   open_hours: string;
   is_open: boolean;
@@ -57,6 +59,15 @@ export interface RestaurantItem {
   travel_minutes: number;
   min_eta_minutes: number;
   matching_safe_dishes: DishWithSafety[];
+}
+
+export interface TelemetryEvent {
+  id: string;
+  at: string;
+  kind: 'mcp' | 'guardrail' | 'order' | 'weather' | 'voice';
+  title: string;
+  detail: string;
+  severity: 'ok' | 'warn' | 'blocked';
 }
 
 export interface CartItem {
