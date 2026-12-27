@@ -1,4 +1,4 @@
-import type { CartSummary, GroupOrder, Order, PublicUser, RestaurantItem, DishWithSafety } from './types';
+import type { CartSummary, GroupOrder, Order, PublicUser, RestaurantItem, DishWithSafety, WeatherForecast } from './types';
 
 async function apiFetch<T>(
   path: string,
@@ -119,7 +119,13 @@ export const api = {
 
   getSuggestions(token: string, weather: string) {
     return apiFetch<{
-      context: { time_of_day: string; ist_hour: number; weather_hint: string; suggestions: string[] };
+      context: {
+        time_of_day: string;
+        ist_hour: number;
+        weather_hint: string;
+        suggestions: string[];
+        forecast: WeatherForecast;
+      };
       memory: {
         total_orders: number;
         favorite_restaurants: Array<{ restaurant_id: string; restaurant_name: string; count: number }>;

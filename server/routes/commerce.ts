@@ -248,9 +248,27 @@ export function createCommerceRouter(
       const weather = typeof req.query.weather === 'string' ? req.query.weather : undefined;
       const [memory, context] = await Promise.all([
         getUserPreferenceMemory(store, req.user!.id),
-        Promise.resolve(getContextualMealSuggestions(req.user!.city, weather)),
+        getContextualMealSuggestions(req.user!.city, weather, req.user!.lat, req.user!.lng),
       ]);
       res.json({ context, memory });
+    } catch (err) {
+      handleRouteError(res, err);
+    }
+  });
+
+  router.get('/weather', async (req, res) => {
+    try {
+      const authUser = await authService.authenticateBearer(req.headers.authorization);
+      const city = typeof req.query.city === 'string' ? req.query.city : authUser?.city;
+      const weather = typeof req.query.weather === 'string' ? req.query.weather : 'auto';
+      const coords = resolveCityInfo(city);
+      const context = await getContextualMealSuggestions(
+        coords.city,
+        weather,
+        authUser && !req.query.city ? authUser.lat : coords.lat,
+        authUser && !req.query.city ? authUser.lng : coords.lng,
+      );
+      res.json(context);
     } catch (err) {
       handleRouteError(res, err);
     }

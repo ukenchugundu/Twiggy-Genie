@@ -124,11 +124,16 @@ export class GenieAgent {
     weatherHint?: string,
     fallbackTranscript?: string,
   ): Promise<string> {
-    const [cart, memory] = await Promise.all([
+    const [cart, memory, context] = await Promise.all([
       this.commerce.viewCart(user),
       getUserPreferenceMemory(this.store, user.id),
+      getContextualMealSuggestions(user.city, weatherHint, user.lat, user.lng),
     ]);
-    const context = getContextualMealSuggestions(user.city, weatherHint);
+    const fc = context.forecast;
+    const forecastDetails =
+      fc.next_3h_forecast.length > 0
+        ? ` | Next 3h: ${fc.next_3h_forecast.map((s) => `${s.time} ${s.temp_c}°C (${s.rain_prob}% rain)`).join(', ')}`
+        : '';
 
     const memoryText =
       memory.total_orders > 0
@@ -162,7 +167,7 @@ export class GenieAgent {
 - Diet: ${user.diet} (STRICT: jain = jain_friendly only; veg = veg only; eggetarian = veg + egg; nonveg = any)
 - Allergens: ${user.allergens.length > 0 ? user.allergens.join(', ') : 'none'} (NEVER add or recommend dishes containing these)
 - Default budget: ₹${user.budget}
-- Current time context (IST): ${context.time_of_day} (${context.ist_hour}:00) | ${context.weather_hint} | Suggested cuisines: ${context.suggestions.join(', ')}
+- Current time context (IST): ${context.time_of_day} (${context.ist_hour}:00) | Weather (${fc.source}): ${context.weather_hint}, Humidity ${fc.humidity_pct}%, Wind ${fc.wind_kmh} km/h${forecastDetails} | Suggested cuisines: ${context.suggestions.join(', ')}
 - Memory: ${memoryText}
 - ${cartText}
 ${historySection}

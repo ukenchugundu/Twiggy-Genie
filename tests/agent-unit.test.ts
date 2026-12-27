@@ -10,6 +10,7 @@ import {
   sanitizeUntrustedDescription,
 } from '../server/services/guardrails.js';
 import { getUserPreferenceMemory } from '../server/services/memory.js';
+import { describeWmoCode, getLiveWeatherForecast } from '../server/services/weather.js';
 import type { Dish } from '../shared/types.js';
 
 test('Guardrails unit tests: normalization, allergens, diet, and prompt injection sanitization', () => {
@@ -134,6 +135,22 @@ test('Bonus Group Orders & G2 Preference Memory flow', async () => {
     assert.equal(mem.total_orders, 1);
     assert.equal(mem.favorite_restaurants[0].restaurant_id, 'R001');
     assert.equal(mem.favorite_dishes[0].dish_id, 'D0001');
+
+    // Weather forecasting endpoint & simulated modes
+    assert.equal(describeWmoCode(61).isRainy, true);
+    const rainyFc = await getLiveWeatherForecast('Bengaluru', 12.97, 77.59, 'rainy');
+    assert.equal(rainyFc.category, 'rainy');
+    assert.equal(rainyFc.next_3h_forecast.length, 3);
+
+    const weatherRes = await fetch(`${baseUrl}/api/weather?city=Mumbai&weather=rainy`);
+    assert.equal(weatherRes.status, 200);
+    const weatherBody = (await weatherRes.json()) as {
+      forecast: { city: string; category: string };
+      suggestions: string[];
+    };
+    assert.equal(weatherBody.forecast.city, 'Mumbai');
+    assert.equal(weatherBody.forecast.category, 'rainy');
+    assert.ok(weatherBody.suggestions.length > 0);
   } finally {
     bundle.simulator.stopAll();
     await new Promise<void>((resolve) => server.close(() => resolve()));

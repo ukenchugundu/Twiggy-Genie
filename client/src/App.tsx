@@ -21,11 +21,15 @@ import {
   Copy,
   Check,
   AlertTriangle,
+  Play,
+  Square,
+  RefreshCw,
 } from 'lucide-react';
 import { api, streamGenieChat } from './api';
 import { AuthProfileModal } from './components/AuthProfileModal';
 import { GroupOrderView } from './components/GroupOrderView';
 import { OrderTrackerCard } from './components/OrderTrackerCard';
+import { ScenariosPanel, type DemoScenario } from './components/ScenariosPanel';
 import { ToolTrace } from './components/ToolTrace';
 import type {
   CartSummary,
@@ -35,9 +39,10 @@ import type {
   PublicUser,
   RestaurantItem,
   ToolTraceItem,
+  WeatherForecast,
 } from './types';
 
-type RightTab = 'cart' | 'catalog' | 'orders' | 'group' | 'mcp';
+type RightTab = 'cart' | 'catalog' | 'orders' | 'scenarios' | 'group' | 'mcp';
 
 const STORAGE_TOKEN_KEY = 'twiggy_token';
 
@@ -60,17 +65,42 @@ export default function App() {
   const [catalogQuery, setCatalogQuery] = useState('');
   const [catalogError, setCatalogError] = useState('');
 
-  const [weather, setWeather] = useState('warm');
+  const [weather, setWeather] = useState('auto');
   const [suggestionsData, setSuggestionsData] = useState<{
     time_of_day: string;
     weather_hint: string;
     suggestions: string[];
+    forecast?: WeatherForecast;
     usualRestaurant?: string;
   } | null>(null);
+  const [followUpChips, setFollowUpChips] = useState<string[]>([]);
 
-  // Bonus: Voice & Group Orders
+  // Bonus: Voice, Speaker/Mute & Group Orders
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [voiceBanner, setVoiceBanner] = useState<string>('');
+  const speakRepliesRef = useRef(speakReplies);
+  const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+
+  useEffect(() => {
+    speakRepliesRef.current = speakReplies;
+    if (!speakReplies && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      setSpeakingMsgId(null);
+    }
+  }, [speakReplies]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
   const [groupCode, setGroupCode] = useState<string | null>(() => {
     const g = new URLSearchParams(window.location.search).get('group');
     return g ? g.toUpperCase() : null;
@@ -118,6 +148,7 @@ export default function App() {
       time_of_day: sugRes.context.time_of_day,
       weather_hint: sugRes.context.weather_hint,
       suggestions: sugRes.context.suggestions,
+      forecast: sugRes.context.forecast,
       usualRestaurant: sugRes.memory.favorite_restaurants[0]?.restaurant_name,
     });
   };
@@ -275,11 +306,8 @@ export default function App() {
                   : m,
               ),
             );
-            if (speakReplies && finalReply && 'speechSynthesis' in window) {
-              window.speechSynthesis.cancel();
-              const utter = new SpeechSynthesisUtterance(finalReply.slice(0, 400));
-              utter.lang = 'en-IN';
-              window.speechSynthesis.speak(utter);
+            if (speakRepliesRef.current && finalReply) {
+              speakText(finalReply, assistantMsgId);
             }
           } else if (eventName === 'error') {
             setMessages((prev) =>
@@ -306,15 +334,91 @@ export default function App() {
     }
   }
 
-  function startVoiceInput() {
+  function stripMarkdownForSpeech(raw: string): string {
+    return raw
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/^#+\s*/gm, '')
+      .replace(/^\s*[-•]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function stopSpeech() {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+    setSpeakingMsgId(null);
+  }
+
+  function speakText(text: string, msgId?: string) {
+    if (!('speechSynthesis' in window)) {
+      setVoiceBanner('Text-to-speech is not supported in this browser.');
+      return;
+    }
+    const clean = stripMarkdownForSpeech(text).slice(0, 600);
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase() === 'en-in') ??
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (preferred) utter.voice = preferred;
+    utter.lang = preferred?.lang ?? 'en-IN';
+    utter.rate = 1.02;
+    utter.onstart = () => {
+      setIsSpeaking(true);
+      setSpeakingMsgId(msgId ?? null);
+    };
+    utter.onend = () => {
+      setIsSpeaking(false);
+      setSpeakingMsgId(null);
+    };
+    utter.onerror = () => {
+      setIsSpeaking(false);
+      setSpeakingMsgId(null);
+    };
+    setIsSpeaking(true);
+    setSpeakingMsgId(msgId ?? null);
+    window.speechSynthesis.speak(utter);
+  }
+
+  function toggleSpeakerMute() {
+    setSpeakReplies((prev) => {
+      const next = !prev;
+      speakRepliesRef.current = next;
+      if (!next) {
+        stopSpeech();
+        setVoiceBanner('Speaker muted — voice replies silenced.');
+      } else {
+        setVoiceBanner('Speaker unmuted — Genie will read replies aloud.');
+      }
+      return next;
+    });
+  }
+
+  function toggleVoiceInput() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      setVoiceBanner('Microphone muted.');
+      return;
+    }
+
     type SpeechRecInstance = {
       lang: string;
       interimResults: boolean;
       maxAlternatives: number;
-      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-      onerror: (() => void) | null;
+      onresult: ((event: { results: ArrayLike<{ isFinal?: boolean } & ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: ((event: { error?: string }) => void) | null;
       onend: (() => void) | null;
       start: () => void;
+      stop: () => void;
+      abort: () => void;
     };
     const w = window as unknown as {
       SpeechRecognition?: new () => SpeechRecInstance;
@@ -322,24 +426,57 @@ export default function App() {
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      alert('Speech recognition is supported in Chrome / Edge browsers.');
+      setVoiceBanner('Voice mic requires Chrome or Edge (Web Speech API).');
       return;
     }
+
+    stopSpeech();
     const recognition = new SpeechRec();
     recognition.lang = 'en-IN';
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
+    recognitionRef.current = recognition;
     setListening(true);
+    setVoiceBanner('Listening... speak in English or Hinglish (click mic again to stop).');
+
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript ?? '';
-      setListening(false);
-      if (transcript) {
-        setInput(transcript);
+      let combined = '';
+      let isFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
+        combined += event.results[i][0]?.transcript ?? '';
+        if (event.results[i].isFinal) isFinal = true;
+      }
+      if (combined.trim()) {
+        setInput(combined.trim());
+      }
+      if (isFinal) {
+        setVoiceBanner('Voice captured — press Send or edit your text.');
       }
     };
-    recognition.onerror = () => setListening(false);
-    recognition.onend = () => setListening(false);
+    recognition.onerror = (ev) => {
+      setListening(false);
+      setVoiceBanner(
+        ev.error === 'not-allowed'
+          ? 'Microphone permission denied in browser.'
+          : `Mic stopped (${ev.error ?? 'error'}).`,
+      );
+    };
+    recognition.onend = () => {
+      setListening(false);
+    };
     recognition.start();
+  }
+
+  async function handleRunScenario(scenario: DemoScenario, applyPreset: boolean) {
+    if (!token || sending) return;
+    if (applyPreset && scenario.profilePreset) {
+      const updated = await api.updateProfile(token, scenario.profilePreset);
+      setUser(updated.user);
+    }
+    setSessionId(undefined);
+    setMessages([]);
+    setFollowUpChips(scenario.followUpHints);
+    await sendChatMessage(scenario.prompt);
   }
 
   async function handleCatalogAddDish(dishId: string) {
@@ -450,13 +587,27 @@ export default function App() {
             <select
               value={weather}
               onChange={(e) => setWeather(e.target.value)}
-              title="Weather suggestion context"
+              title="Weather forecast mode"
               className="rounded-lg border border-stone-700 bg-stone-950 px-2 py-1 text-xs text-stone-300"
             >
-              <option value="warm">Warm</option>
-              <option value="rainy">Rainy</option>
-              <option value="cool">Breezy</option>
+              <option value="auto">Live Weather (Auto)</option>
+              <option value="rainy">Simulate Rainy</option>
+              <option value="hot">Simulate Hot</option>
+              <option value="cool">Simulate Cool</option>
             </select>
+            <button
+              type="button"
+              onClick={toggleSpeakerMute}
+              title={speakReplies ? 'Mute voice replies' : 'Unmute voice replies'}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium transition ${
+                speakReplies
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : 'border-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              {speakReplies ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              {isSpeaking ? 'Speaking' : speakReplies ? 'Speaker On' : 'Muted'}
+            </button>
             <button
               type="button"
               onClick={() => setAuthModalMode('profile')}
@@ -481,20 +632,54 @@ export default function App() {
         <section className="flex flex-1 flex-col border-r border-stone-800 min-h-0">
           {suggestionsData && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800/80 bg-stone-900/40 px-4 py-2 text-xs text-stone-400">
-              <span className="flex items-center gap-1.5">
-                <CloudSun className="h-3.5 w-3.5 text-amber-400" />
-                {suggestionsData.weather_hint} · Try: {suggestionsData.suggestions.join(', ')}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSessionId(undefined);
-                  setMessages([]);
-                }}
-                className="text-orange-400 hover:text-orange-300 font-medium"
-              >
-                + New Chat
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-stone-200">
+                  <CloudSun className="h-3.5 w-3.5 text-amber-400" />
+                  {suggestionsData.weather_hint}
+                </span>
+                {suggestionsData.forecast?.next_3h_forecast &&
+                  suggestionsData.forecast.next_3h_forecast.length > 0 && (
+                    <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-stone-400">
+                      {suggestionsData.forecast.next_3h_forecast.map((slot) => (
+                        <span
+                          key={slot.time}
+                          className="rounded bg-stone-800/90 px-1.5 py-0.5 text-[10px]"
+                        >
+                          {slot.time}: {slot.temp_c}°C ({slot.rain_prob}%)
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => token && void refreshUserState(token)}
+                  title="Refresh live weather forecast"
+                  className="text-stone-400 hover:text-amber-300"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                </button>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRightTab('scenarios')}
+                  className="text-sky-400 hover:text-sky-300 font-medium"
+                >
+                  Scenarios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopSpeech();
+                    setFollowUpChips([]);
+                    setSessionId(undefined);
+                    setMessages([]);
+                  }}
+                  className="text-orange-400 hover:text-orange-300 font-medium"
+                >
+                  + New Chat
+                </button>
+              </div>
             </div>
           )}
 
@@ -563,11 +748,33 @@ export default function App() {
                     )}
 
                     {m.metrics && (
-                      <div className="mt-2 flex items-center gap-3 text-[10px] text-stone-500 border-t border-stone-800/80 pt-1.5">
-                        <span>{m.metrics.tool_calls_count} tool call(s)</span>
-                        <span>{m.metrics.latency_ms}ms</span>
-                        <span>{m.metrics.total_tokens} tokens</span>
-                        <span>${m.metrics.estimated_cost_usd.toFixed(5)}</span>
+                      <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-stone-500 border-t border-stone-800/80 pt-1.5">
+                        <div className="flex items-center gap-3">
+                          <span>{m.metrics.tool_calls_count} tool call(s)</span>
+                          <span>{m.metrics.latency_ms}ms</span>
+                          <span>{m.metrics.total_tokens} tokens</span>
+                          <span>${m.metrics.estimated_cost_usd.toFixed(5)}</span>
+                        </div>
+                        {m.role === 'assistant' && m.content && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              speakingMsgId === m.id ? stopSpeech() : speakText(m.content, m.id)
+                            }
+                            title={speakingMsgId === m.id ? 'Stop speaking' : 'Read reply aloud'}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-stone-400 hover:bg-stone-800 hover:text-emerald-300"
+                          >
+                            {speakingMsgId === m.id ? (
+                              <>
+                                <Square className="h-3 w-3 text-rose-400" /> Stop
+                              </>
+                            ) : (
+                              <>
+                                <Play className="h-3 w-3" /> Speak
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -576,6 +783,44 @@ export default function App() {
             })}
             <div ref={chatEndRef} />
           </div>
+
+          {/* Voice / Scenario Hints Bar */}
+          {(voiceBanner || followUpChips.length > 0) && (
+            <div className="border-t border-stone-800/80 bg-stone-950/80 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {voiceBanner ? (
+                <span className="text-amber-300 flex items-center gap-2">
+                  {voiceBanner}
+                  {isSpeaking && (
+                    <button
+                      type="button"
+                      onClick={stopSpeech}
+                      className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/30"
+                    >
+                      Stop Speaking
+                    </button>
+                  )}
+                </span>
+              ) : (
+                <span />
+              )}
+              {followUpChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-stone-500">Next step:</span>
+                  {followUpChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void sendChatMessage(chip)}
+                      className="rounded-lg border border-stone-700 bg-stone-900 px-2 py-0.5 text-[11px] text-stone-200 hover:border-orange-500 disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Chat Input Bar */}
           <form
@@ -587,8 +832,9 @@ export default function App() {
           >
             <button
               type="button"
-              onClick={startVoiceInput}
-              title="Voice Ordering (English / Hinglish)"
+              onClick={toggleVoiceInput}
+              title={listening ? 'Mute / Stop Microphone' : 'Voice Ordering (English / Hinglish)'}
+              aria-label={listening ? 'Stop voice input' : 'Start voice input'}
               className={`rounded-xl border p-2.5 transition ${
                 listening
                   ? 'border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse'
@@ -599,8 +845,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setSpeakReplies((s) => !s)}
-              title="Toggle Speech Output"
+              onClick={toggleSpeakerMute}
+              title={speakReplies ? 'Mute Speaker' : 'Unmute Speaker (Read Replies Aloud)'}
+              aria-label={speakReplies ? 'Mute speaker' : 'Unmute speaker'}
               className={`rounded-xl border p-2.5 transition ${
                 speakReplies
                   ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
@@ -629,7 +876,7 @@ export default function App() {
 
         {/* Right: Live Cart, Catalog, Orders, Group Orders, MCP Info */}
         <aside className="flex w-full lg:w-[440px] shrink-0 flex-col bg-stone-900/50 min-h-0">
-          <div className="grid grid-cols-5 border-b border-stone-800 text-xs font-medium">
+          <div className="grid grid-cols-6 border-b border-stone-800 text-[11px] font-medium">
             <button
               type="button"
               onClick={() => setRightTab('cart')}
@@ -665,6 +912,18 @@ export default function App() {
             >
               <Package className="h-3.5 w-3.5" />
               Orders ({orders.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightTab('scenarios')}
+              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
+                rightTab === 'scenarios'
+                  ? 'border-orange-500 text-orange-400'
+                  : 'border-transparent text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Cases
             </button>
             <button
               type="button"
@@ -941,6 +1200,16 @@ export default function App() {
                   ))
                 )}
               </div>
+            )}
+
+            {/* REAL-TIME SCENARIOS */}
+            {rightTab === 'scenarios' && (
+              <ScenariosPanel
+                city={user?.city ?? 'Bengaluru'}
+                forecast={suggestionsData?.forecast}
+                onRunScenario={(sc, applyPreset) => void handleRunScenario(sc, applyPreset)}
+                onCreateGroupOrder={() => void handleCreateGroupRoom()}
+              />
             )}
 
             {/* GROUP ORDER (BONUS) */}

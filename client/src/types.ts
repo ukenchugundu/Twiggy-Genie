@@ -141,6 +141,29 @@ export interface ChatMessage {
   order_id?: string;
 }
 
+export interface HourlyForecastSlot {
+  time: string;
+  temp_c: number;
+  rain_prob: number;
+  condition: string;
+}
+
+export interface WeatherForecast {
+  city: string;
+  source: 'open-meteo-live' | 'simulated' | 'fallback';
+  temperature_c: number;
+  feels_like_c: number;
+  humidity_pct: number;
+  wind_kmh: number;
+  weather_code: number;
+  condition: string;
+  category: 'rainy' | 'hot' | 'cool' | 'pleasant';
+  rain_probability_next_3h: number;
+  next_3h_forecast: HourlyForecastSlot[];
+  summary: string;
+  updated_at: string;
+}
+
 export interface GroupOrder {
   code: string;
   host_name: string;

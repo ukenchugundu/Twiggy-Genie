@@ -1,5 +1,7 @@
 import type { Order } from '../../shared/types.js';
 import type { Store } from '../db/store.js';
+import { resolveCityInfo } from '../utils/geo.js';
+import { getLiveWeatherForecast, type WeatherForecast } from './weather.js';
 
 export interface UserPreferenceSummary {
   total_orders: number;
@@ -95,12 +97,18 @@ export async function getUserPreferenceMemory(
   };
 }
 
-export function getContextualMealSuggestions(city: string, weather?: string): {
+export async function getContextualMealSuggestions(
+  city: string,
+  weatherMode?: string,
+  lat?: number,
+  lng?: number,
+): Promise<{
   time_of_day: string;
   ist_hour: number;
   weather_hint: string;
   suggestions: string[];
-} {
+  forecast: WeatherForecast;
+}> {
   const istString = new Date().toLocaleString('en-US', {
     timeZone: 'Asia/Kolkata',
     hour12: false,
@@ -124,18 +132,25 @@ export function getContextualMealSuggestions(city: string, weather?: string): {
     suggestions = ['Biryani', 'Chinese', 'Desserts'];
   }
 
-  const w = (weather ?? 'warm').trim().toLowerCase();
-  let weather_hint = `Pleasant evening in ${city}`;
-  if (w.includes('rain') || w.includes('monsoon')) {
-    weather_hint = `Rainy in ${city} — hot spicy comfort food & crispy snacks fit great`;
+  const coords = resolveCityInfo(city);
+  const forecast = await getLiveWeatherForecast(
+    coords.city,
+    lat ?? coords.lat,
+    lng ?? coords.lng,
+    weatherMode,
+  );
+
+  let weather_hint = `${forecast.summary} in ${forecast.city}`;
+  if (forecast.category === 'rainy') {
+    weather_hint = `${forecast.summary} in ${forecast.city} — hot spicy comfort food & crispy snacks fit great`;
     suggestions = ['Street Food', 'South Indian', 'Biryani'];
-  } else if (w.includes('hot') || w.includes('humid')) {
-    weather_hint = `Warm in ${city} — light meals & cool desserts fit great`;
+  } else if (forecast.category === 'hot') {
+    weather_hint = `${forecast.summary} in ${forecast.city} — light bowls & cool desserts fit great`;
     suggestions = ['Healthy', 'Desserts', 'South Indian'];
-  } else if (w.includes('cool') || w.includes('winter')) {
-    weather_hint = `Breezy in ${city} — rich curries & warm biryani fit great`;
+  } else if (forecast.category === 'cool') {
+    weather_hint = `${forecast.summary} in ${forecast.city} — rich curries & warm biryani fit great`;
     suggestions = ['North Indian', 'Biryani', 'Chinese'];
   }
 
-  return { time_of_day, ist_hour: hour, weather_hint, suggestions };
+  return { time_of_day, ist_hour: hour, weather_hint, suggestions, forecast };
 }
