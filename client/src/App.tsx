@@ -43,6 +43,7 @@ import { LiveDeliveryRadar } from './components/LiveDeliveryRadar';
 import { OrderTrackerCard } from './components/OrderTrackerCard';
 import { ScenariosPanel, type DemoScenario } from './components/ScenariosPanel';
 import { ToolTrace } from './components/ToolTrace';
+import { TwiggyLogo } from './components/TwiggyLogo';
 import type {
   CartSummary,
   ChatMessage,
@@ -796,9 +797,7 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-[#2A2620] bg-[#141210]/95 backdrop-blur-md px-4 py-2">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6B2B] to-amber-500 font-black text-white shadow">
-              TG
-            </div>
+            <TwiggyLogo className="h-9 w-9 shrink-0 shadow-md" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-[#F6F2EB]">

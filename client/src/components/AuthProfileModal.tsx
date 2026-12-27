@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Crosshair, ShieldCheck, UserPlus, LogIn, Sparkles, X } from 'lucide-react';
+import { Crosshair, UserPlus, LogIn, Sparkles, X } from 'lucide-react';
 import { api } from '../api';
 import type { DietType, PublicUser } from '../types';
+import { TwiggyLogo } from './TwiggyLogo';
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'];
 const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
@@ -173,9 +174,7 @@ export function AuthProfileModal({
     >
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FF6B2B]/15 text-[#FF6B2B] border border-[#FF6B2B]/30">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
+          <TwiggyLogo className="h-10 w-10 shrink-0 shadow-md" />
           <div>
             <h1 id={titleId} className="text-lg font-bold text-[#F6F2EB]">
               {mode === 'profile' ? 'Telemetry & Dietary Firewall' : 'Launch Twiggy Genie Cockpit'}
