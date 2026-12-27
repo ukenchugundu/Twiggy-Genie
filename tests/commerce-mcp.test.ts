@@ -141,7 +141,7 @@ test('M1 & M2: Auth isolation, ETA filtering, and closed restaurant blocking', a
 });
 
 test('M3 & M5: Remote MCP auth, tool schemas, dietary/allergen traps, injection defense, and confirmation ID flow', async () => {
-  const { baseUrl, close } = await startTestServer(50);
+  const { baseUrl, store, close } = await startTestServer(50);
   try {
     // 1. Unauthenticated /mcp returns 401
     const unauth = await fetch(`${baseUrl}/mcp`, {
@@ -310,6 +310,20 @@ test('M3 & M5: Remote MCP auth, tool schemas, dietary/allergen traps, injection 
         arguments: { order_id: orderData.id },
       });
       assert.equal(cancelDelivered.isError, true);
+
+      // Regression: null optional fields (as returned by MongoDB BSON) must pass MCP output validation
+      const latestOrder = await store.getOrderById(orderData.id);
+      assert.ok(latestOrder);
+      await store.updateOrder({
+        ...latestOrder,
+        notes: null as unknown as string,
+        cancelled_reason: null as unknown as string,
+      });
+      const trackedWithNulls = await mcpA.client.callTool({
+        name: 'track_order',
+        arguments: { order_id: orderData.id },
+      });
+      assert.notEqual(trackedWithNulls.isError, true);
 
       // High-value (> ₹2,000) order trap on User B
       const expensiveDish = dishes.find((d) => openRestIds.has(d.restaurant_id) && d.price >= 250);

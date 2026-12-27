@@ -49,7 +49,26 @@ export class MongoStore implements Store {
     if (!doc) return null;
     const { _id, ...rest } = doc;
     void _id;
-    return rest as T;
+    const cleaned: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rest as Record<string, unknown>)) {
+      // Keep explicit nullable fields like restaurant_id / previous_interaction_id, drop null on optional fields
+      if (
+        v === null &&
+        (k === 'notes' || k === 'cancelled_reason' || k === 'order_id')
+      ) {
+        continue;
+      }
+      cleaned[k] = v;
+    }
+    return cleaned as T;
+  }
+
+  private omitUndefined<T extends Record<string, unknown>>(obj: T): T {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined) out[k] = v;
+    }
+    return out as T;
   }
 
   async countRestaurants(): Promise<number> {
@@ -189,7 +208,9 @@ export class MongoStore implements Store {
   }
 
   async createConfirmation(conf: OrderConfirmation): Promise<OrderConfirmation> {
-    await this.db.collection<OrderConfirmation>('order_confirmations').insertOne({ ...conf });
+    await this.db
+      .collection<OrderConfirmation>('order_confirmations')
+      .insertOne(this.omitUndefined({ ...conf }));
     return conf;
   }
 
@@ -208,7 +229,7 @@ export class MongoStore implements Store {
   }
 
   async createOrder(order: Order): Promise<Order> {
-    await this.db.collection<Order>('orders').insertOne({ ...order });
+    await this.db.collection<Order>('orders').insertOne(this.omitUndefined({ ...order }));
     return order;
   }
 
@@ -225,7 +246,7 @@ export class MongoStore implements Store {
       .find({ user_id: userId }, { projection: { _id: 0 } })
       .sort({ created_at: -1 })
       .toArray();
-    return docs as Order[];
+    return docs.map((d) => this.stripId(d)!);
   }
 
   async listActiveOrders(): Promise<Order[]> {
@@ -233,13 +254,13 @@ export class MongoStore implements Store {
       .collection<Order>('orders')
       .find({ status: { $nin: ['DELIVERED', 'CANCELLED'] } }, { projection: { _id: 0 } })
       .toArray();
-    return docs as Order[];
+    return docs.map((d) => this.stripId(d)!);
   }
 
   async updateOrder(order: Order): Promise<Order> {
     await this.db
       .collection<Order>('orders')
-      .updateOne({ id: order.id }, { $set: order });
+      .updateOne({ id: order.id }, { $set: this.omitUndefined({ ...order }) });
     return order;
   }
 

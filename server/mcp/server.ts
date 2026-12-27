@@ -91,7 +91,7 @@ const OrderOutputShape = {
   delivery_address: z.string(),
   delivery_eta_minutes: z.number(),
   confirmation_id: z.string(),
-  notes: z.string().optional(),
+  notes: z.string().nullish(),
   timeline: z.array(
     z.object({
       status: z.enum([
@@ -106,7 +106,7 @@ const OrderOutputShape = {
       note: z.string(),
     }),
   ),
-  cancelled_reason: z.string().optional(),
+  cancelled_reason: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
 };
@@ -214,7 +214,7 @@ export function createTwiggyMcpServer(
             matching_safe_dishes: z.array(DishOutputSchema),
           }),
         ),
-        note: z.string().optional(),
+        note: z.string().nullish(),
       },
       annotations: { readOnlyHint: true },
     },
