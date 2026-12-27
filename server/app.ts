@@ -11,6 +11,7 @@ import { createAuthRoutes } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createCommerceRouter } from './routes/commerce.js';
 import { createGroupOrdersRouter } from './routes/groupOrders.js';
+import { createLocationRouter } from './routes/location.js';
 import { AuthService } from './services/auth.js';
 import { CommerceService } from './services/commerce.js';
 import { OrderSimulator } from './services/orderSimulator.js';
@@ -75,6 +76,7 @@ export async function createApp(
   app.use('/api/auth', authRouter);
   app.use('/api/eval', evalRouter);
   app.use('/api/profile', profileRouter);
+  app.use('/api/location', createLocationRouter());
   app.use('/api', createCommerceRouter(store, authService, commerce, simulator));
   app.use('/api/chat', createChatRouter(store, authService, genie));
   app.use('/api/group-orders', createGroupOrdersRouter(store, authService, commerce));

@@ -57,7 +57,22 @@ export function createCommerceRouter(
   router.get('/restaurants', async (req, res) => {
     try {
       const authUser = await authService.authenticateBearer(req.headers.authorization);
-      const user = authUser ?? guestUserForCity(typeof req.query.city === 'string' ? req.query.city : undefined);
+      const guest = guestUserForCity(typeof req.query.city === 'string' ? req.query.city : undefined);
+      const queryLat = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
+      const queryLng = typeof req.query.lng === 'string' ? Number(req.query.lng) : NaN;
+      const user = authUser
+        ? {
+            ...authUser,
+            ...(Number.isFinite(queryLat) && Number.isFinite(queryLng)
+              ? { lat: queryLat, lng: queryLng }
+              : {}),
+          }
+        : {
+            ...guest,
+            ...(Number.isFinite(queryLat) && Number.isFinite(queryLng)
+              ? { lat: queryLat, lng: queryLng }
+              : {}),
+          };
       const num = (v: unknown) => (typeof v === 'string' && v !== '' ? Number(v) : undefined);
       const bool = (v: unknown) => (v === 'true' ? true : v === 'false' ? false : undefined);
       const result = await commerce.searchRestaurants(user, {
@@ -261,12 +276,24 @@ export function createCommerceRouter(
       const authUser = await authService.authenticateBearer(req.headers.authorization);
       const city = typeof req.query.city === 'string' ? req.query.city : authUser?.city;
       const weather = typeof req.query.weather === 'string' ? req.query.weather : 'auto';
+      const queryLat = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
+      const queryLng = typeof req.query.lng === 'string' ? Number(req.query.lng) : NaN;
       const coords = resolveCityInfo(city);
+      const lat = Number.isFinite(queryLat)
+        ? queryLat
+        : authUser && !req.query.city
+          ? authUser.lat
+          : coords.lat;
+      const lng = Number.isFinite(queryLng)
+        ? queryLng
+        : authUser && !req.query.city
+          ? authUser.lng
+          : coords.lng;
       const context = await getContextualMealSuggestions(
         coords.city,
         weather,
-        authUser && !req.query.city ? authUser.lat : coords.lat,
-        authUser && !req.query.city ? authUser.lng : coords.lng,
+        lat,
+        lng,
       );
       res.json(context);
     } catch (err) {

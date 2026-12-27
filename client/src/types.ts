@@ -64,10 +64,42 @@ export interface RestaurantItem {
 export interface TelemetryEvent {
   id: string;
   at: string;
-  kind: 'mcp' | 'guardrail' | 'order' | 'weather' | 'voice';
+  kind: 'mcp' | 'guardrail' | 'order' | 'weather' | 'voice' | 'location';
   title: string;
   detail: string;
   severity: 'ok' | 'warn' | 'blocked';
+}
+
+export interface LocationSuggestion {
+  id: string;
+  label: string;
+  address: string;
+  city: string;
+  nearest_service_city: string;
+  in_service_zone: boolean;
+  distance_to_hub_km: number;
+  lat: number;
+  lng: number;
+  source: 'nominatim-live' | 'city-hub-curated';
+}
+
+export interface ReverseGeocodeResult {
+  address: string;
+  short_label: string;
+  detected_city: string;
+  nearest_service_city: string;
+  in_service_zone: boolean;
+  distance_to_hub_km: number;
+  lat: number;
+  lng: number;
+  source: 'nominatim-live' | 'fallback';
+}
+
+export interface DeliveryRouteResult {
+  distance_km: number;
+  travel_minutes: number;
+  waypoints: Array<[number, number]>;
+  source: 'osrm-live' | 'direct-fallback';
 }
 
 export interface CartItem {

@@ -37,7 +37,7 @@ import { api, streamGenieChat } from './api';
 import { AuthProfileModal } from './components/AuthProfileModal';
 import { getCuisineVisual, VegBadge } from './components/FoodMarks';
 import { GroupOrderView } from './components/GroupOrderView';
-import { LiveDeliveryRadar } from './components/LiveDeliveryRadar';
+import { LiveDeliveryMap } from './components/LiveDeliveryMap';
 import { OrderTrackerCard } from './components/OrderTrackerCard';
 import { ScenariosPanel, type DemoScenario } from './components/ScenariosPanel';
 import { ToolTrace } from './components/ToolTrace';
@@ -228,7 +228,7 @@ export default function App() {
     void refreshUserState(token);
     void loadRestaurants(token, catalogQuery, selectedCuisine, openOnly);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.id, user?.city, user?.diet, user?.allergens.join(','), weather]);
+  }, [token, user?.id, user?.city, user?.lat, user?.lng, user?.address, user?.diet, user?.allergens.join(','), weather]);
 
   useEffect(() => {
     if (!token || !user) return;
@@ -651,6 +651,34 @@ export default function App() {
     }
   }
 
+  async function handleUpdateLocation(loc: {
+    address: string;
+    city: string;
+    lat: number;
+    lng: number;
+    sourceLabel?: string;
+  }) {
+    if (!token) return;
+    const prevCity = user?.city;
+    const res = await api.updateProfile(token, {
+      address: loc.address,
+      city: loc.city,
+      lat: loc.lat,
+      lng: loc.lng,
+    });
+    setUser(res.user);
+    if (prevCity && prevCity !== res.user.city) {
+      setSelectedRestaurant(null);
+      setSelectedMenu([]);
+    }
+    pushTelemetry(
+      'location',
+      `Location Pinned (${loc.sourceLabel ?? 'map'})`,
+      `${res.user.city} · ${res.user.address} (${res.user.lat.toFixed(4)}, ${res.user.lng.toFixed(4)})`,
+      'ok',
+    );
+  }
+
   async function handleCreateGroupRoom() {
     if (!token) return;
     const room = await api.createGroupOrder(token, cart?.restaurant_id ?? undefined);
@@ -1066,13 +1094,14 @@ export default function App() {
 
         {/* ZONE 2 (CENTER 5 cols): LIVE RADAR + DYNAMIC CONTEXT CANVAS */}
         <main className="lg:col-span-5 overflow-y-auto p-3.5 space-y-3.5 bg-[#0E0D0B]">
-          {/* Live Spatial Delivery Radar */}
-          <LiveDeliveryRadar
+          {/* Interactive Street Map & Location Service (with Radar Toggle) */}
+          <LiveDeliveryMap
             user={user}
             restaurants={restaurants}
             selectedRestaurant={selectedRestaurant}
             activeOrder={activeOrder}
             onSelectRestaurant={(r) => void openRestaurantMenu(r)}
+            onUpdateLocation={handleUpdateLocation}
           />
 
           {/* Active Live Order Stepper */}

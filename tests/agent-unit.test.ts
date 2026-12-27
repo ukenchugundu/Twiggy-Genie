@@ -10,6 +10,13 @@ import {
   sanitizeUntrustedDescription,
 } from '../server/services/guardrails.js';
 import { getUserPreferenceMemory } from '../server/services/memory.js';
+import {
+  computeDeliveryRoute,
+  getCityHubs,
+  nearestServiceCity,
+  reverseGeocode,
+  searchLocations,
+} from '../server/services/location.js';
 import { describeWmoCode, getLiveWeatherForecast } from '../server/services/weather.js';
 import type { Dish } from '../shared/types.js';
 
@@ -151,6 +158,97 @@ test('Bonus Group Orders & G2 Preference Memory flow', async () => {
     assert.equal(weatherBody.forecast.city, 'Mumbai');
     assert.equal(weatherBody.forecast.category, 'rainy');
     assert.ok(weatherBody.suggestions.length > 0);
+  } finally {
+    bundle.simulator.stopAll();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await store.close();
+  }
+});
+
+test('Map & Location Service: hubs, search, reverse geocode, OSRM/direct route, and dynamic ETA recalculation', async () => {
+  const inZone = nearestServiceCity(12.97837, 77.64084);
+  assert.equal(inZone.city, 'Bengaluru');
+  assert.equal(inZone.in_service_zone, true);
+
+  const outZone = nearestServiceCity(16.5062, 80.648);
+  assert.equal(outZone.in_service_zone, false);
+
+  const hubs = getCityHubs('Mumbai');
+  assert.ok(hubs.length >= 4);
+  assert.ok(hubs.every((h) => h.city === 'Mumbai'));
+
+  const curatedHits = await searchLocations('Indiranagar', 'Bengaluru', 6, { skipExternal: true });
+  assert.ok(curatedHits.some((h) => h.label.includes('Indiranagar')));
+
+  const rev = await reverseGeocode(12.97837, 77.64084, { skipExternal: true });
+  assert.equal(rev.nearest_service_city, 'Bengaluru');
+  assert.equal(rev.in_service_zone, true);
+
+  const routeFallback = await computeDeliveryRoute(12.97837, 77.64084, 12.96801, 77.5871, {
+    skipExternal: true,
+  });
+  assert.ok(routeFallback.distance_km > 4);
+  assert.ok(routeFallback.waypoints.length >= 2);
+  assert.equal(routeFallback.source, 'direct-fallback');
+
+  const store = new SqliteStore(':memory:');
+  await store.init();
+  let port = 0;
+  const bundle = await createApp(store, {
+    stepDelayMs: 60,
+    mcpUrlResolver: () => `http://127.0.0.1:${port}/mcp`,
+  });
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = bundle.app.listen(0, '127.0.0.1', () => {
+      port = (s.address() as AddressInfo).port;
+      resolve(s);
+    });
+  });
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const hubsRes = await fetch(`${baseUrl}/api/location/hubs?city=Bengaluru`);
+    assert.equal(hubsRes.status, 200);
+    const hubsBody = (await hubsRes.json()) as { hubs: Array<{ label: string }> };
+    assert.ok(hubsBody.hubs.length >= 4);
+
+    const badRev = await fetch(`${baseUrl}/api/location/reverse?lat=999&lng=77`);
+    assert.equal(badRev.status, 400);
+
+    const badRoute = await fetch(`${baseUrl}/api/location/route?fromLat=12`);
+    assert.equal(badRoute.status, 400);
+
+    // Shifting user pin via PUT /api/profile updates restaurant distance_km
+    const tokRes = await fetch(`${baseUrl}/api/eval/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 }),
+    });
+    const { token } = (await tokRes.json()) as { token: string };
+
+    const list1 = (await fetch(`${baseUrl}/api/restaurants?limit=3`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => r.json())) as { restaurants: Array<{ id: string; distance_km: number }> };
+    const firstRest = list1.restaurants[0];
+    assert.ok(firstRest);
+
+    await fetch(`${baseUrl}/api/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        city: 'Bengaluru',
+        address: 'Whitefield ITPL, Bengaluru',
+        lat: 12.96982,
+        lng: 77.74997,
+      }),
+    });
+
+    const list2 = (await fetch(`${baseUrl}/api/restaurants?limit=24`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => r.json())) as { restaurants: Array<{ id: string; distance_km: number }> };
+    const movedRest = list2.restaurants.find((r) => r.id === firstRest.id);
+    assert.ok(movedRest);
+    assert.notEqual(movedRest.distance_km, firstRest.distance_km);
   } finally {
     bundle.simulator.stopAll();
     await new Promise<void>((resolve) => server.close(() => resolve()));

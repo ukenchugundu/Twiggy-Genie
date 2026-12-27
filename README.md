@@ -26,7 +26,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, confirmation ID d
   - **Voice Ordering**: Browser Web Speech API mic dictation (`en-IN`) + speech reply toggle.
   - **Hinglish**: Natural support for Hinglish queries (`"teekha"`, `"sasta"`, `"jaldi"`, `"kam mirchi"`, `"do plate"`).
   - **Group Orders**: Create a shareable `/?group=GRP-XXXX` link where friends add items and the host imports the basket through dietary/allergen guardrails.
-  - **Time-of-Day & Weather Suggestions**: Context-aware meal suggestions by IST hour and weather state.
+  - **Time-of-Day & Weather Suggestions**: Context-aware meal suggestions by IST hour and Open-Meteo live weather telemetry.
+  - **Map & Location Service (`server/services/location.ts`, `client/src/components/LiveDeliveryMap.tsx`)**: Interactive Leaflet street map (with Dispatch Radar toggle), browser GPS `Locate Me`, draggable delivery pin & map pin-drop, OpenStreetMap Nominatim search & reverse geocoding (`/api/location/*`), OSRM street route polyline with animated courier tracking, and live Haversine ETA + hyperlocal weather recalculation on pin moves.
 
 ---
 
@@ -122,7 +123,7 @@ npm run dev
 npm test
 ```
 
-Runs `4` test suites (`tests/commerce-mcp.test.ts` and `tests/agent-unit.test.ts`) verifying:
+Runs `5` test suites (`tests/commerce-mcp.test.ts` and `tests/agent-unit.test.ts`) verifying:
 - Signup/login, profile updates, and cross-user isolation
 - ETA filtering and closed-restaurant blocking (`R013`)
 - Real `@modelcontextprotocol/sdk` `Client` + `StreamableHTTPClientTransport` over `/mcp`

@@ -1,4 +1,15 @@
-import type { CartSummary, GroupOrder, Order, PublicUser, RestaurantItem, DishWithSafety, WeatherForecast } from './types';
+import type {
+  CartSummary,
+  DeliveryRouteResult,
+  DishWithSafety,
+  GroupOrder,
+  LocationSuggestion,
+  Order,
+  PublicUser,
+  RestaurantItem,
+  ReverseGeocodeResult,
+  WeatherForecast,
+} from './types';
 
 async function apiFetch<T>(
   path: string,
@@ -27,6 +38,8 @@ export const api = {
     name?: string;
     address?: string;
     city: string;
+    lat?: number;
+    lng?: number;
     diet: string;
     allergens: string[];
     budget: number;
@@ -51,6 +64,8 @@ export const api = {
     budget: number;
     name?: string;
     address?: string;
+    lat?: number;
+    lng?: number;
   }) {
     return apiFetch<{ token: string; user: PublicUser }>('/api/eval/token', {
       method: 'POST',
@@ -159,6 +174,36 @@ export const api = {
       { method: 'POST' },
       token,
     );
+  },
+
+  getLocationHubs(city?: string) {
+    const qs = city ? `?city=${encodeURIComponent(city)}` : '';
+    return apiFetch<{ hubs: LocationSuggestion[] }>(`/api/location/hubs${qs}`);
+  },
+
+  searchLocations(query: string, city?: string) {
+    const qs = new URLSearchParams();
+    qs.set('q', query);
+    if (city) qs.set('city', city);
+    return apiFetch<{ query: string; results: LocationSuggestion[] }>(
+      `/api/location/search?${qs.toString()}`,
+    );
+  },
+
+  reverseGeocode(lat: number, lng: number) {
+    return apiFetch<ReverseGeocodeResult>(
+      `/api/location/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
+    );
+  },
+
+  getDeliveryRoute(fromLat: number, fromLng: number, toLat: number, toLng: number) {
+    const qs = new URLSearchParams({
+      fromLat: String(fromLat),
+      fromLng: String(fromLng),
+      toLat: String(toLat),
+      toLng: String(toLng),
+    });
+    return apiFetch<DeliveryRouteResult>(`/api/location/route?${qs.toString()}`);
   },
 };
 

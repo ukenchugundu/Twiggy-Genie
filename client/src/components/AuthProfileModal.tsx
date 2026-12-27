@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ShieldCheck, UserPlus, LogIn, Sparkles, X } from 'lucide-react';
+import { Crosshair, ShieldCheck, UserPlus, LogIn, Sparkles, X } from 'lucide-react';
 import { api } from '../api';
 import type { DietType, PublicUser } from '../types';
 
@@ -35,6 +35,9 @@ export function AuthProfileModal({
   const [name, setName] = useState(currentUser?.name ?? 'Aarav');
   const [city, setCity] = useState(currentUser?.city ?? 'Bengaluru');
   const [address, setAddress] = useState(currentUser?.address ?? '');
+  const [lat, setLat] = useState<number | undefined>(currentUser?.lat);
+  const [lng, setLng] = useState<number | undefined>(currentUser?.lng);
+  const [gpsStatus, setGpsStatus] = useState('');
   const [diet, setDiet] = useState<DietType>(currentUser?.diet ?? 'veg');
   const [allergens, setAllergens] = useState<string[]>(currentUser?.allergens ?? ['peanut']);
   const [budget, setBudget] = useState(currentUser?.budget ?? 500);
@@ -62,6 +65,45 @@ export function AuthProfileModal({
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   };
 
+  function handleCityChange(nextCity: string) {
+    setCity(nextCity);
+    if (nextCity !== currentUser?.city) {
+      // Clear stale cross-city street/coords so backend sets the new city hub cleanly
+      setAddress('');
+      setLat(undefined);
+      setLng(undefined);
+      setGpsStatus(`Switched city to ${nextCity} (hub center will be used unless address is set).`);
+    }
+  }
+
+  function handleDetectGps() {
+    if (!('geolocation' in navigator)) {
+      setGpsStatus('Geolocation is not supported in this browser.');
+      return;
+    }
+    setGpsStatus('Requesting GPS...');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const rev = await api.reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+          setCity(rev.nearest_service_city);
+          setAddress(rev.address);
+          setLat(rev.lat);
+          setLng(rev.lng);
+          setGpsStatus(
+            rev.in_service_zone
+              ? `Pinned: ${rev.short_label} (${rev.nearest_service_city})`
+              : `GPS outside hub (${rev.distance_to_hub_km} km from ${rev.nearest_service_city})`,
+          );
+        } catch {
+          setGpsStatus('Could not reverse-geocode coordinates.');
+        }
+      },
+      (err) => setGpsStatus(`GPS unavailable (${err.message}).`),
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
@@ -72,6 +114,8 @@ export function AuthProfileModal({
           name,
           city,
           address: address || undefined,
+          lat,
+          lng,
           diet,
           allergens,
           budget: Number(budget) || 500,
@@ -86,6 +130,8 @@ export function AuthProfileModal({
           name,
           city,
           address: address || undefined,
+          lat,
+          lng,
           diet,
           allergens,
           budget: Number(budget) || 500,
@@ -103,6 +149,8 @@ export function AuthProfileModal({
           name,
           city,
           address: address || undefined,
+          lat,
+          lng,
           diet,
           allergens,
           budget: Number(budget) || 500,
@@ -244,7 +292,7 @@ export function AuthProfileModal({
                 <select
                   id={`${baseId}-city`}
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={(e) => handleCityChange(e.target.value)}
                   className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
                 >
                   {CITIES.map((c) => (
@@ -271,18 +319,34 @@ export function AuthProfileModal({
             </div>
 
             <div>
-              <label htmlFor={`${baseId}-addr`} className="block text-xs font-medium text-stone-400 mb-1">
-                Delivery Address (optional — defaults to city center)
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor={`${baseId}-addr`} className="block text-xs font-medium text-stone-400">
+                  Delivery Address (optional — defaults to city center)
+                </label>
+                <button
+                  type="button"
+                  onClick={handleDetectGps}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500 hover:text-stone-950"
+                >
+                  <Crosshair className="h-3 w-3" /> Use GPS
+                </button>
+              </div>
               <input
                 id={`${baseId}-addr`}
                 type="text"
                 autoComplete="street-address"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  setLat(undefined);
+                  setLng(undefined);
+                }}
                 placeholder={`e.g. Indiranagar 100ft Rd, ${city}`}
                 className="w-full rounded-xl border border-[#2A2620] bg-[#0E0D0B] px-3 py-2 text-[#F6F2EB]"
               />
+              {gpsStatus && (
+                <p className="mt-1 text-[11px] font-mono text-sky-300">{gpsStatus}</p>
+              )}
             </div>
 
             <div>
