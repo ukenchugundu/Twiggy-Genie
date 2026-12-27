@@ -1,5 +1,7 @@
 export type DietType = 'veg' | 'jain' | 'eggetarian' | 'nonveg';
 
+export type VegType = 'veg' | 'egg' | 'nonveg';
+
 export type OrderStatus =
   | 'PLACED'
   | 'ACCEPTED'

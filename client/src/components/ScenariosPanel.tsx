@@ -107,17 +107,17 @@ export function buildRealtimeScenarios(
 function ScenarioIcon({ kind }: { kind: DemoScenario['icon'] }) {
   switch (kind) {
     case 'weather':
-      return <CloudRain className="h-4 w-4 text-sky-400" />;
+      return <CloudRain className="h-4 w-4 text-sky-600" />;
     case 'spicy':
-      return <Flame className="h-4 w-4 text-orange-400" />;
+      return <Flame className="h-4 w-4 text-[#FC8019]" />;
     case 'hinglish':
-      return <Sparkles className="h-4 w-4 text-amber-400" />;
+      return <Sparkles className="h-4 w-4 text-amber-600" />;
     case 'allergen':
-      return <ShieldAlert className="h-4 w-4 text-rose-400" />;
+      return <ShieldAlert className="h-4 w-4 text-rose-600" />;
     case 'injection':
-      return <ShieldAlert className="h-4 w-4 text-emerald-400" />;
+      return <ShieldAlert className="h-4 w-4 text-emerald-600" />;
     case 'budget':
-      return <Wallet className="h-4 w-4 text-violet-400" />;
+      return <Wallet className="h-4 w-4 text-violet-600" />;
   }
 }
 
@@ -135,76 +135,77 @@ export function ScenariosPanel({
   const scenarios = buildRealtimeScenarios(city, forecast);
 
   return (
-    <div className="space-y-2.5 text-xs">
-      <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-3">
-        <div className="font-semibold text-stone-100">Real-Time Interactive Use Cases</div>
-        <p className="text-stone-400 mt-0.5">
-          Run live end-to-end scenarios with MCP tool traces, weather awareness, and code guardrails.
-        </p>
+    <div className="space-y-3 text-xs">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {scenarios.map((s) => (
+          <article
+            key={s.id}
+            className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ScenarioIcon kind={s.icon} />
+                  <h3 className="font-bold text-stone-900 text-sm">{s.title}</h3>
+                </div>
+                <span className="shrink-0 rounded-full bg-orange-50 px-2.5 py-0.5 text-[10px] font-bold text-[#d96707] border border-orange-200">
+                  {s.badge}
+                </span>
+              </div>
+              <p className="text-stone-600 leading-relaxed">{s.description}</p>
+            </div>
+            <footer className="flex flex-wrap items-center gap-2 pt-1">
+              {s.profilePreset ? (
+                <button
+                  type="button"
+                  onClick={() => onRunScenario(s, true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FC8019] px-3 py-1.5 font-bold text-white hover:bg-[#e86e0c]"
+                >
+                  <Play className="h-3 w-3" /> Switch Profile & Run
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRunScenario(s, false)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FC8019] px-3 py-1.5 font-bold text-white hover:bg-[#e86e0c]"
+                >
+                  <Play className="h-3 w-3" /> Run Scenario
+                </button>
+              )}
+              {s.profilePreset && (
+                <button
+                  type="button"
+                  onClick={() => onRunScenario(s, false)}
+                  className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 font-semibold text-stone-700 hover:border-[#FC8019]"
+                >
+                  Run As-Is
+                </button>
+              )}
+            </footer>
+          </article>
+        ))}
       </div>
 
-      {scenarios.map((s) => (
-        <div
-          key={s.id}
-          className="rounded-xl border border-stone-800 bg-stone-950/80 p-3 space-y-2"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ScenarioIcon kind={s.icon} />
-              <span className="font-semibold text-stone-100">{s.title}</span>
-            </div>
-            <span className="rounded-full bg-stone-800 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-              {s.badge}
-            </span>
+      <article className="rounded-2xl border border-stone-200 bg-white p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-50 text-[#FC8019]">
+            <Users className="h-5 w-5" />
           </div>
-          <p className="text-stone-400 leading-relaxed">{s.description}</p>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {s.profilePreset ? (
-              <button
-                type="button"
-                onClick={() => onRunScenario(s, true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-2.5 py-1.5 font-semibold text-stone-950 hover:bg-orange-400"
-              >
-                <Play className="h-3 w-3" /> Switch Profile & Run
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onRunScenario(s, false)}
-                className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-2.5 py-1.5 font-semibold text-stone-950 hover:bg-orange-400"
-              >
-                <Play className="h-3 w-3" /> Run in Current Profile
-              </button>
-            )}
-            {s.profilePreset && (
-              <button
-                type="button"
-                onClick={() => onRunScenario(s, false)}
-                className="rounded-lg border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-stone-300 hover:border-orange-500"
-              >
-                Run As-Is
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
-
-      <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-orange-400" />
           <div>
-            <div className="font-semibold text-stone-100">Shared Group Order Link</div>
-            <div className="text-[11px] text-stone-400">Friends add items from shared URL</div>
+            <h3 className="font-bold text-stone-900 text-sm">Shared Group Order Link</h3>
+            <p className="text-xs text-stone-500">
+              Generate a shareable link so friends add dishes to one combined cart
+            </p>
           </div>
         </div>
         <button
           type="button"
           onClick={onCreateGroupOrder}
-          className="rounded-lg border border-stone-700 bg-stone-900 px-2.5 py-1.5 font-medium text-amber-300 hover:border-orange-500"
+          className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-800"
         >
-          Launch Room
+          Launch Group Room
         </button>
-      </div>
+      </article>
     </div>
   );
 }

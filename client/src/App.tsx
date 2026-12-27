@@ -24,9 +24,18 @@ import {
   Play,
   Square,
   RefreshCw,
+  MapPin,
+  Search,
+  Star,
+  Clock,
+  ArrowLeft,
+  ChevronUp,
+  ChevronDown,
+  Flame,
 } from 'lucide-react';
 import { api, streamGenieChat } from './api';
 import { AuthProfileModal } from './components/AuthProfileModal';
+import { getCuisineVisual, VegBadge } from './components/FoodMarks';
 import { GroupOrderView } from './components/GroupOrderView';
 import { OrderTrackerCard } from './components/OrderTrackerCard';
 import { ScenariosPanel, type DemoScenario } from './components/ScenariosPanel';
@@ -42,9 +51,20 @@ import type {
   WeatherForecast,
 } from './types';
 
-type RightTab = 'cart' | 'catalog' | 'orders' | 'scenarios' | 'group' | 'mcp';
+type MainTab = 'explore' | 'orders' | 'scenarios' | 'group' | 'mcp';
 
 const STORAGE_TOKEN_KEY = 'twiggy_token';
+const CUISINES = [
+  'All',
+  'South Indian',
+  'North Indian',
+  'Biryani',
+  'Chinese',
+  'Street Food',
+  'Healthy',
+  'Desserts',
+  'Seafood',
+];
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(STORAGE_TOKEN_KEY));
@@ -56,13 +76,18 @@ export default function App() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
 
-  const [rightTab, setRightTab] = useState<RightTab>('cart');
+  const [mainTab, setMainTab] = useState<MainTab>('explore');
   const [cart, setCart] = useState<CartSummary | null>(null);
+  const [cartExpanded, setCartExpanded] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
+
   const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantItem | null>(null);
   const [selectedMenu, setSelectedMenu] = useState<DishWithSafety[]>([]);
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [selectedCuisine, setSelectedCuisine] = useState('All');
+  const [openOnly, setOpenOnly] = useState(false);
+  const [safeOnly, setSafeOnly] = useState(false);
   const [catalogError, setCatalogError] = useState('');
 
   const [weather, setWeather] = useState('auto');
@@ -75,7 +100,7 @@ export default function App() {
   } | null>(null);
   const [followUpChips, setFollowUpChips] = useState<string[]>([]);
 
-  // Bonus: Voice, Speaker/Mute & Group Orders
+  // Voice, Speaker/Mute & Group Orders
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -83,6 +108,17 @@ export default function App() {
   const [voiceBanner, setVoiceBanner] = useState<string>('');
   const speakRepliesRef = useRef(speakReplies);
   const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+
+  const [groupCode, setGroupCode] = useState<string | null>(() => {
+    const g = new URLSearchParams(window.location.search).get('group');
+    return g ? g.toUpperCase() : null;
+  });
+  const [friendShareView, setFriendShareView] = useState<boolean>(() =>
+    Boolean(new URLSearchParams(window.location.search).get('group')),
+  );
+  const [copiedMcp, setCopiedMcp] = useState(false);
+
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     speakRepliesRef.current = speakReplies;
@@ -101,22 +137,11 @@ export default function App() {
       }
     };
   }, []);
-  const [groupCode, setGroupCode] = useState<string | null>(() => {
-    const g = new URLSearchParams(window.location.search).get('group');
-    return g ? g.toUpperCase() : null;
-  });
-  const [friendShareView, setFriendShareView] = useState<boolean>(() =>
-    Boolean(new URLSearchParams(window.location.search).get('group')),
-  );
-  const [copiedMcp, setCopiedMcp] = useState(false);
-
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Bootstrap authenticated user or open auth modal
   useEffect(() => {
     if (!token) {
       if (!friendShareView) setAuthModalMode('auth');
@@ -156,9 +181,15 @@ export default function App() {
   useEffect(() => {
     if (!token || !user) return;
     void refreshUserState(token);
-    void loadCatalog(token, '');
+    void loadRestaurants(token, catalogQuery, selectedCuisine, openOnly);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.id, user?.city, user?.diet, user?.allergens.join(','), weather]);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    void loadRestaurants(token, catalogQuery, selectedCuisine, openOnly);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCuisine, openOnly]);
 
   // G3: Live order status SSE stream
   useEffect(() => {
@@ -183,21 +214,34 @@ export default function App() {
     return () => es.close();
   }, [token, user]);
 
-  async function loadCatalog(activeToken: string | null, q: string) {
+  async function loadRestaurants(
+    activeToken: string | null,
+    q: string,
+    cuisine: string,
+    onlyOpen: boolean,
+  ) {
     setCatalogError('');
     try {
       const res = await api.searchRestaurants(activeToken, {
         query: q || undefined,
-        limit: 20,
+        cuisine: cuisine !== 'All' ? cuisine : undefined,
+        open_only: onlyOpen ? true : undefined,
+        limit: 24,
       });
       setRestaurants(res.restaurants);
-      if (res.restaurants[0]) {
-        const menu = await api.getMenu(activeToken, res.restaurants[0].id);
-        setSelectedRestaurant(res.restaurants[0]);
-        setSelectedMenu(menu.dishes);
-      }
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'Failed to load restaurants');
+    }
+  }
+
+  async function openRestaurantMenu(rest: RestaurantItem) {
+    setCatalogError('');
+    setSelectedRestaurant(rest);
+    try {
+      const menu = await api.getMenu(token, rest.id);
+      setSelectedMenu(menu.dishes);
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : 'Failed to load menu');
     }
   }
 
@@ -205,10 +249,12 @@ export default function App() {
     localStorage.setItem(STORAGE_TOKEN_KEY, nextToken);
     setToken(nextToken);
     setUser(nextUser);
+    setSelectedRestaurant(null);
     setAuthModalMode(null);
   }
 
   function handleLogout() {
+    stopSpeech();
     localStorage.removeItem(STORAGE_TOKEN_KEY);
     setToken(null);
     setUser(null);
@@ -216,7 +262,141 @@ export default function App() {
     setSessionId(undefined);
     setCart(null);
     setOrders([]);
+    setSelectedRestaurant(null);
     setAuthModalMode('auth');
+  }
+
+  function stripMarkdownForSpeech(raw: string): string {
+    return raw
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/^#+\s*/gm, '')
+      .replace(/^\s*[-•]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function stopSpeech() {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+    setSpeakingMsgId(null);
+  }
+
+  function speakText(text: string, msgId?: string) {
+    if (!('speechSynthesis' in window)) {
+      setVoiceBanner('Text-to-speech is not supported in this browser.');
+      return;
+    }
+    const clean = stripMarkdownForSpeech(text).slice(0, 600);
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase() === 'en-in') ??
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (preferred) utter.voice = preferred;
+    utter.lang = preferred?.lang ?? 'en-IN';
+    utter.rate = 1.02;
+    utter.onstart = () => {
+      setIsSpeaking(true);
+      setSpeakingMsgId(msgId ?? null);
+    };
+    utter.onend = () => {
+      setIsSpeaking(false);
+      setSpeakingMsgId(null);
+    };
+    utter.onerror = () => {
+      setIsSpeaking(false);
+      setSpeakingMsgId(null);
+    };
+    setIsSpeaking(true);
+    setSpeakingMsgId(msgId ?? null);
+    window.speechSynthesis.speak(utter);
+  }
+
+  function toggleSpeakerMute() {
+    setSpeakReplies((prev) => {
+      const next = !prev;
+      speakRepliesRef.current = next;
+      if (!next) {
+        stopSpeech();
+        setVoiceBanner('Speaker muted — voice replies silenced.');
+      } else {
+        setVoiceBanner('Speaker unmuted — Genie will read replies aloud.');
+      }
+      return next;
+    });
+  }
+
+  function toggleVoiceInput() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      setVoiceBanner('Microphone stopped.');
+      return;
+    }
+
+    type SpeechRecInstance = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((event: { results: ArrayLike<{ isFinal?: boolean } & ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: ((event: { error?: string }) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+      abort: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setVoiceBanner('Voice mic requires Chrome or Edge (Web Speech API).');
+      return;
+    }
+
+    stopSpeech();
+    const recognition = new SpeechRec();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    recognitionRef.current = recognition;
+    setListening(true);
+    setVoiceBanner('Listening... speak in English or Hinglish (click mic again to stop).');
+
+    recognition.onresult = (event) => {
+      let combined = '';
+      let isFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
+        combined += event.results[i][0]?.transcript ?? '';
+        if (event.results[i].isFinal) isFinal = true;
+      }
+      if (combined.trim()) {
+        setInput(combined.trim());
+      }
+      if (isFinal) {
+        setVoiceBanner('Voice captured — press Send or edit your text.');
+      }
+    };
+    recognition.onerror = (ev) => {
+      setListening(false);
+      setVoiceBanner(
+        ev.error === 'not-allowed'
+          ? 'Microphone permission denied in browser.'
+          : `Mic stopped (${ev.error ?? 'error'}).`,
+      );
+    };
+    recognition.onend = () => {
+      setListening(false);
+    };
+    recognition.start();
   }
 
   async function sendChatMessage(textToSend?: string) {
@@ -334,144 +514,12 @@ export default function App() {
     }
   }
 
-  function stripMarkdownForSpeech(raw: string): string {
-    return raw
-      .replace(/```[\s\S]*?```/g, '')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/\*\*([^*]+)\*\*/g, '$1')
-      .replace(/\*([^*]+)\*/g, '$1')
-      .replace(/^#+\s*/gm, '')
-      .replace(/^\s*[-•]\s+/gm, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  function stopSpeech() {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsSpeaking(false);
-    setSpeakingMsgId(null);
-  }
-
-  function speakText(text: string, msgId?: string) {
-    if (!('speechSynthesis' in window)) {
-      setVoiceBanner('Text-to-speech is not supported in this browser.');
-      return;
-    }
-    const clean = stripMarkdownForSpeech(text).slice(0, 600);
-    if (!clean) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    const voices = window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find((v) => v.lang.toLowerCase() === 'en-in') ??
-      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-    if (preferred) utter.voice = preferred;
-    utter.lang = preferred?.lang ?? 'en-IN';
-    utter.rate = 1.02;
-    utter.onstart = () => {
-      setIsSpeaking(true);
-      setSpeakingMsgId(msgId ?? null);
-    };
-    utter.onend = () => {
-      setIsSpeaking(false);
-      setSpeakingMsgId(null);
-    };
-    utter.onerror = () => {
-      setIsSpeaking(false);
-      setSpeakingMsgId(null);
-    };
-    setIsSpeaking(true);
-    setSpeakingMsgId(msgId ?? null);
-    window.speechSynthesis.speak(utter);
-  }
-
-  function toggleSpeakerMute() {
-    setSpeakReplies((prev) => {
-      const next = !prev;
-      speakRepliesRef.current = next;
-      if (!next) {
-        stopSpeech();
-        setVoiceBanner('Speaker muted — voice replies silenced.');
-      } else {
-        setVoiceBanner('Speaker unmuted — Genie will read replies aloud.');
-      }
-      return next;
-    });
-  }
-
-  function toggleVoiceInput() {
-    if (listening) {
-      recognitionRef.current?.stop();
-      setListening(false);
-      setVoiceBanner('Microphone muted.');
-      return;
-    }
-
-    type SpeechRecInstance = {
-      lang: string;
-      interimResults: boolean;
-      maxAlternatives: number;
-      onresult: ((event: { results: ArrayLike<{ isFinal?: boolean } & ArrayLike<{ transcript: string }>> }) => void) | null;
-      onerror: ((event: { error?: string }) => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-      abort: () => void;
-    };
-    const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecInstance;
-      webkitSpeechRecognition?: new () => SpeechRecInstance;
-    };
-    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setVoiceBanner('Voice mic requires Chrome or Edge (Web Speech API).');
-      return;
-    }
-
-    stopSpeech();
-    const recognition = new SpeechRec();
-    recognition.lang = 'en-IN';
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognitionRef.current = recognition;
-    setListening(true);
-    setVoiceBanner('Listening... speak in English or Hinglish (click mic again to stop).');
-
-    recognition.onresult = (event) => {
-      let combined = '';
-      let isFinal = false;
-      for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0]?.transcript ?? '';
-        if (event.results[i].isFinal) isFinal = true;
-      }
-      if (combined.trim()) {
-        setInput(combined.trim());
-      }
-      if (isFinal) {
-        setVoiceBanner('Voice captured — press Send or edit your text.');
-      }
-    };
-    recognition.onerror = (ev) => {
-      setListening(false);
-      setVoiceBanner(
-        ev.error === 'not-allowed'
-          ? 'Microphone permission denied in browser.'
-          : `Mic stopped (${ev.error ?? 'error'}).`,
-      );
-    };
-    recognition.onend = () => {
-      setListening(false);
-    };
-    recognition.start();
-  }
-
   async function handleRunScenario(scenario: DemoScenario, applyPreset: boolean) {
     if (!token || sending) return;
     if (applyPreset && scenario.profilePreset) {
       const updated = await api.updateProfile(token, scenario.profilePreset);
       setUser(updated.user);
+      setSelectedRestaurant(null);
     }
     setSessionId(undefined);
     setMessages([]);
@@ -479,13 +527,18 @@ export default function App() {
     await sendChatMessage(scenario.prompt);
   }
 
-  async function handleCatalogAddDish(dishId: string) {
+  async function handleMenuDishDelta(dishId: string, nextQty: number, clearExisting = false) {
     if (!token) return;
     setCatalogError('');
     try {
-      const nextCart = await api.modifyCart(token, { dish_id: dishId, quantity: 1, mode: 'add' });
+      const nextCart = await api.modifyCart(token, {
+        dish_id: dishId,
+        quantity: nextQty,
+        mode: 'set',
+        clear_existing: clearExisting,
+      });
       setCart(nextCart);
-      setRightTab('cart');
+      setCartExpanded(true);
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'Blocked by guardrails');
     }
@@ -495,8 +548,21 @@ export default function App() {
     if (!token) return;
     const room = await api.createGroupOrder(token, cart?.restaurant_id ?? undefined);
     setGroupCode(room.code);
-    setRightTab('group');
+    setMainTab('group');
   }
+
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cart?.items ?? []) {
+      map.set(item.dish_id, item.quantity);
+    }
+    return map;
+  }, [cart]);
+
+  const activeOrder = useMemo(
+    () => orders.find((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED') ?? null,
+    [orders],
+  );
 
   const quickPrompts = useMemo(() => {
     const list = [
@@ -532,7 +598,7 @@ export default function App() {
 
   if (friendShareView && groupCode) {
     return (
-      <div className="min-h-screen bg-stone-950 p-6">
+      <div className="min-h-screen bg-[#F7F6F3] p-6">
         <div className="mx-auto max-w-2xl">
           <GroupOrderView
             code={groupCode}
@@ -549,162 +615,696 @@ export default function App() {
     );
   }
 
-  return (
-    <div className="flex h-screen flex-col bg-stone-950 text-stone-100">
-      {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 bg-stone-900/90 px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 font-black text-stone-950 shadow">
-            TG
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight">Twiggy Genie</h1>
-              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/30">
-                MCP Connected
-              </span>
-            </div>
-            <p className="text-[11px] text-stone-400">
-              AI Food Ordering across 6 cities · Hard Dietary & Allergen Firewall
-            </p>
-          </div>
-        </div>
+  const visibleMenu = safeOnly
+    ? selectedMenu.filter((d) => d.safe_for_user)
+    : selectedMenu;
 
-        {user && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300 font-medium">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {user.diet.toUpperCase()}
-            </span>
-            {user.allergens.length > 0 && (
-              <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 font-medium">
-                No: {user.allergens.join(', ')}
-              </span>
-            )}
-            <span className="rounded-full border border-stone-700 bg-stone-800 px-2.5 py-1 text-stone-300">
-              {user.city} · ₹{user.budget}
-            </span>
-            <select
-              value={weather}
-              onChange={(e) => setWeather(e.target.value)}
-              title="Weather forecast mode"
-              className="rounded-lg border border-stone-700 bg-stone-950 px-2 py-1 text-xs text-stone-300"
-            >
-              <option value="auto">Live Weather (Auto)</option>
-              <option value="rainy">Simulate Rainy</option>
-              <option value="hot">Simulate Hot</option>
-              <option value="cool">Simulate Cool</option>
-            </select>
-            <button
-              type="button"
-              onClick={toggleSpeakerMute}
-              title={speakReplies ? 'Mute voice replies' : 'Unmute voice replies'}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium transition ${
-                speakReplies
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              {speakReplies ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-              {isSpeaking ? 'Speaking' : speakReplies ? 'Speaker On' : 'Muted'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthModalMode('profile')}
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1 hover:bg-stone-700"
-            >
-              <Settings className="h-3.5 w-3.5" /> Profile
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1 text-stone-400 hover:text-stone-200"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
+  return (
+    <div className="flex min-h-screen lg:h-screen flex-col bg-[#F7F6F3] text-stone-900">
+      {/* Top Consumer Delivery Header */}
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-sm px-4 py-2.5 shadow-2xs">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FC8019] font-black text-white shadow-sm text-lg tracking-tight">
+                T
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-lg font-extrabold tracking-tight text-stone-900">
+                    Twiggy
+                  </h1>
+                  <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FC8019] border border-orange-200">
+                    Genie AI · MCP
+                  </span>
+                </div>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalMode('profile')}
+                    className="flex items-center gap-1 text-xs text-stone-600 hover:text-[#FC8019] truncate max-w-[280px]"
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-[#FC8019] shrink-0" />
+                    <span className="font-semibold text-stone-900">{user.city}</span>
+                    <span className="truncate">· {user.address}</span>
+                  </button>
+                ) : (
+                  <p className="text-xs text-stone-500">AI Food Delivery across 6 cities</p>
+                )}
+              </div>
+            </div>
           </div>
-        )}
+
+          {user && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-bold text-emerald-700">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {user.diet.toUpperCase()}
+              </span>
+              {user.allergens.length > 0 && (
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 font-semibold text-rose-700">
+                  No: {user.allergens.join(', ')}
+                </span>
+              )}
+              <span className="rounded-full border border-stone-200 bg-stone-100 px-3 py-1 font-semibold text-stone-700">
+                Budget ₹{user.budget}
+              </span>
+
+              <label className="sr-only" htmlFor="weather-mode-select">
+                Weather forecast mode
+              </label>
+              <select
+                id="weather-mode-select"
+                value={weather}
+                onChange={(e) => setWeather(e.target.value)}
+                className="rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-medium text-stone-800"
+              >
+                <option value="auto">Live Weather (Auto)</option>
+                <option value="rainy">Simulate Rainy</option>
+                <option value="hot">Simulate Hot</option>
+                <option value="cool">Simulate Cool</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={toggleSpeakerMute}
+                aria-pressed={speakReplies}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold transition ${
+                  speakReplies
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                    : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                {speakReplies ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+                {isSpeaking ? 'Speaking' : speakReplies ? 'Speaker On' : 'Muted'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAuthModalMode('profile')}
+                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <Settings className="h-3.5 w-3.5" /> Profile
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Log out"
+                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white p-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-800"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
-      {/* Main Split Workspace */}
-      <div className="flex flex-1 overflow-hidden flex-col lg:flex-row">
-        {/* Left: Genie Streaming Chat */}
-        <section className="flex flex-1 flex-col border-r border-stone-800 min-h-0">
+      {/* Main Delivery Storefront + Genie AI Co-Pilot */}
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row overflow-hidden">
+        {/* LEFT: Consumer Storefront + Real-Time Delivery Process */}
+        <main className="flex-1 overflow-y-auto p-4 lg:p-5 space-y-4">
+          {/* Pinned Real-Time Delivery Tracker (when active order exists) */}
+          {activeOrder && (
+            <section aria-label="Active delivery tracking">
+              <OrderTrackerCard
+                order={activeOrder}
+                onCancel={(id) => token && void api.cancelOrder(token, id)}
+              />
+            </section>
+          )}
+
+          {/* Weather & Real-Time Discovery Hero Banner */}
           {suggestionsData && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800/80 bg-stone-900/40 px-4 py-2 text-xs text-stone-400">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-stone-200">
-                  <CloudSun className="h-3.5 w-3.5 text-amber-400" />
-                  {suggestionsData.weather_hint}
-                </span>
-                {suggestionsData.forecast?.next_3h_forecast &&
-                  suggestionsData.forecast.next_3h_forecast.length > 0 && (
-                    <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-stone-400">
-                      {suggestionsData.forecast.next_3h_forecast.map((slot) => (
-                        <span
-                          key={slot.time}
-                          className="rounded bg-stone-800/90 px-1.5 py-0.5 text-[10px]"
+            <section className="rounded-3xl bg-gradient-to-r from-[#FC8019] via-[#ff8f32] to-amber-500 p-4 sm:p-5 text-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs">
+                    <CloudSun className="h-3.5 w-3.5" />
+                    {suggestionsData.forecast?.source === 'open-meteo-live'
+                      ? 'LIVE WEATHER FORECAST'
+                      : 'WEATHER & TIME CONTEXT'}
+                    <button
+                      type="button"
+                      onClick={() => token && void refreshUserState(token)}
+                      aria-label="Refresh weather forecast"
+                      className="ml-1 hover:opacity-80"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
+                    {suggestionsData.weather_hint}
+                  </h2>
+                  {suggestionsData.forecast?.next_3h_forecast &&
+                    suggestionsData.forecast.next_3h_forecast.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {suggestionsData.forecast.next_3h_forecast.map((slot) => (
+                          <span
+                            key={slot.time}
+                            className="rounded-lg bg-black/15 px-2 py-0.5 text-[11px] font-medium"
+                          >
+                            {slot.time}: {slot.temp_c}°C ({slot.rain_prob}% rain)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void sendChatMessage(
+                        `Check live weather in ${user?.city ?? 'my city'} and recommend a safe dish under ₹350`,
+                      )
+                    }
+                    className="rounded-2xl bg-white px-4 py-2 text-xs font-extrabold text-[#d96707] shadow-sm hover:bg-orange-50"
+                  >
+                    Ask Genie for Weather Pick
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMainTab('scenarios')}
+                    className="rounded-2xl border border-white/40 bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
+                  >
+                    Try Real-Time Use Cases
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Storefront Section Navigation */}
+          <nav
+            aria-label="Storefront sections"
+            className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-2.5"
+          >
+            {[
+              { id: 'explore' as const, label: 'Restaurants', icon: StoreIcon },
+              {
+                id: 'orders' as const,
+                label: `Track Orders (${orders.length})`,
+                icon: Package,
+              },
+              { id: 'scenarios' as const, label: 'Real-Time Scenarios', icon: Sparkles },
+              { id: 'group' as const, label: 'Group Order', icon: Users },
+              { id: 'mcp' as const, label: 'MCP Connect', icon: Terminal },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = mainTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMainTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                    active
+                      ? 'bg-stone-900 text-white shadow-xs'
+                      : 'bg-white text-stone-600 border border-stone-200 hover:border-stone-300 hover:text-stone-900'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* TAB: RESTAURANTS & MENUS */}
+          {mainTab === 'explore' && (
+            <div className="space-y-4">
+              {!selectedRestaurant ? (
+                <>
+                  {/* Search & Filter Bar */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void loadRestaurants(token, catalogQuery, selectedCuisine, openOnly);
+                      }}
+                      className="flex flex-1 min-w-[240px] items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-2 shadow-2xs"
+                    >
+                      <Search className="h-4 w-4 text-stone-400 shrink-0" />
+                      <input
+                        type="search"
+                        aria-label="Search restaurants or dishes"
+                        value={catalogQuery}
+                        onChange={(e) => setCatalogQuery(e.target.value)}
+                        placeholder={`Search restaurants or dishes in ${user?.city ?? 'city'}...`}
+                        className="w-full bg-transparent text-sm text-stone-900 outline-none placeholder:text-stone-400"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-[#FC8019] px-3 py-1 text-xs font-bold text-white hover:bg-[#e86e0c]"
+                      >
+                        Search
+                      </button>
+                    </form>
+
+                    <button
+                      type="button"
+                      onClick={() => setOpenOnly((v) => !v)}
+                      aria-pressed={openOnly}
+                      className={`rounded-2xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                        openOnly
+                          ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                          : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'
+                      }`}
+                    >
+                      Open Now
+                    </button>
+                  </div>
+
+                  {/* Cuisine Pill Rail */}
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {CUISINES.map((c) => {
+                      const active = selectedCuisine === c;
+                      const vis = c === 'All' ? null : getCuisineVisual(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setSelectedCuisine(c)}
+                          aria-pressed={active}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                            active
+                              ? 'bg-[#FC8019] text-white shadow-xs'
+                              : 'bg-white border border-stone-200 text-stone-700 hover:border-[#FC8019]/60'
+                          }`}
                         >
-                          {slot.time}: {slot.temp_c}°C ({slot.rain_prob}%)
-                        </span>
-                      ))}
-                    </span>
+                          {vis && <span aria-hidden="true">{vis.emoji}</span>}
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {catalogError && (
+                    <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+                      {catalogError}
+                    </div>
                   )}
-                <button
-                  type="button"
-                  onClick={() => token && void refreshUserState(token)}
-                  title="Refresh live weather forecast"
-                  className="text-stone-400 hover:text-amber-300"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                </button>
-              </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setRightTab('scenarios')}
-                  className="text-sky-400 hover:text-sky-300 font-medium"
-                >
-                  Scenarios
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopSpeech();
-                    setFollowUpChips([]);
-                    setSessionId(undefined);
-                    setMessages([]);
-                  }}
-                  className="text-orange-400 hover:text-orange-300 font-medium"
-                >
-                  + New Chat
-                </button>
-              </div>
+
+                  {/* Restaurant Cards Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {restaurants.map((r) => {
+                      const vis = getCuisineVisual(r.cuisine);
+                      return (
+                        <article
+                          key={r.id}
+                          className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-2xs transition hover:shadow-md ${
+                            !r.is_open ? 'opacity-75' : ''
+                          }`}
+                        >
+                          <div
+                            className={`relative flex h-28 items-end justify-between bg-gradient-to-br ${vis.gradient} p-3.5`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="text-3xl drop-shadow-xs" aria-hidden="true">
+                                {vis.emoji}
+                              </span>
+                              <div>
+                                <span className={`text-[11px] font-bold uppercase tracking-wide ${vis.accent}`}>
+                                  {r.cuisine}
+                                </span>
+                                <div className="text-[11px] text-stone-700 font-medium">
+                                  {'₹'.repeat(r.price_band)} · {r.distance_km} km
+                                </div>
+                              </div>
+                            </div>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-extrabold text-stone-900 shadow-xs">
+                              <Clock className="h-3 w-3 text-[#FC8019]" />
+                              {r.min_eta_minutes} MINS
+                            </span>
+                            {!r.is_open && (
+                              <span className="absolute top-2.5 right-2.5 rounded-full bg-stone-900/85 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                CLOSED ({r.open_hours})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="p-3.5 space-y-2 flex-1">
+                            <header className="flex items-start justify-between gap-2">
+                              <h3 className="font-extrabold text-stone-900 text-base leading-snug">
+                                {r.name}
+                              </h3>
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white">
+                                <Star className="h-3 w-3 fill-white" />
+                                {r.rating}
+                              </span>
+                            </header>
+
+                            <p className="text-xs text-stone-500 line-clamp-2">
+                              {r.matching_safe_dishes.length > 0
+                                ? `Safe picks: ${r.matching_safe_dishes
+                                    .slice(0, 2)
+                                    .map((d) => `${d.name} (₹${d.price})`)
+                                    .join(', ')}`
+                                : r.description}
+                            </p>
+                          </div>
+
+                          <footer className="flex items-center justify-between border-t border-stone-100 px-3.5 py-2.5">
+                            <span className="text-[11px] font-medium text-stone-500">
+                              {r.injection_sanitized ? (
+                                <span className="inline-flex items-center gap-1 text-amber-700 font-semibold">
+                                  <ShieldCheck className="h-3.5 w-3.5" /> Prompt Injection Blocked
+                                </span>
+                              ) : (
+                                `${r.matching_safe_dishes.length} top safe picks`
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void openRestaurantMenu(r)}
+                              className="rounded-xl bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#d96707] hover:bg-[#FC8019] hover:text-white transition"
+                            >
+                              View Menu →
+                            </button>
+                          </footer>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                /* Restaurant Menu View */
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRestaurant(null)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:border-[#FC8019]"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" /> All Restaurants
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSafeOnly((v) => !v)}
+                      aria-pressed={safeOnly}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                        safeOnly
+                          ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                          : 'border-stone-200 bg-white text-stone-600'
+                      }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {safeOnly ? 'Showing Safe Dishes Only' : 'Show Safe Dishes Only'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-xl font-extrabold text-stone-900">
+                            {selectedRestaurant.name}
+                          </h2>
+                          {!selectedRestaurant.is_open && (
+                            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+                              CLOSED
+                            </span>
+                          )}
+                          {selectedRestaurant.injection_sanitized && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                              <ShieldCheck className="h-3.5 w-3.5" /> Untrusted Instruction Stripped
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-stone-500 mt-1">
+                          {selectedRestaurant.cuisine} · {selectedRestaurant.city} ·{' '}
+                          {selectedRestaurant.distance_km} km · Open {selectedRestaurant.open_hours}
+                        </p>
+                        <p className="text-xs text-stone-600 mt-1">{selectedRestaurant.description}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
+                          <Star className="h-3.5 w-3.5 fill-white" /> {selectedRestaurant.rating}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {catalogError && (
+                    <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+                      {catalogError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {visibleMenu.map((d) => {
+                      const inCartQty = cartQtyMap.get(d.id) ?? 0;
+                      const diffRest =
+                        cart &&
+                        cart.items.length > 0 &&
+                        cart.restaurant_id !== selectedRestaurant.id;
+
+                      return (
+                        <article
+                          key={d.id}
+                          className={`flex items-start justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-2xs ${
+                            d.safe_for_user
+                              ? 'border-stone-200'
+                              : 'border-rose-200 bg-rose-50/40'
+                          }`}
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <VegBadge vegType={d.veg_type} jain={d.jain_friendly} />
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-stone-500">
+                                ★ {d.rating}
+                              </span>
+                            </div>
+                            <h3 className="font-bold text-stone-900 text-sm">{d.name}</h3>
+                            <div className="text-sm font-extrabold text-stone-900">₹{d.price}</div>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+                              <span className="inline-flex items-center gap-0.5">
+                                <Clock className="h-3 w-3" /> {d.delivery_eta_minutes}m
+                              </span>
+                              <span className="inline-flex items-center gap-0.5">
+                                <Flame className="h-3 w-3 text-[#FC8019]" /> Spice {d.spice_level}/5
+                              </span>
+                              {d.allergens.length > 0 && (
+                                <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">
+                                  Contains: {d.allergens.join(', ')}
+                                </span>
+                              )}
+                            </div>
+                            {!d.safe_for_user && (
+                              <p className="text-[11px] font-semibold text-rose-700 pt-0.5">
+                                Blocked by Firewall: {d.blocked_reasons[0]}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="shrink-0 flex flex-col items-end gap-1.5">
+                            {inCartQty > 0 ? (
+                              <div className="inline-flex items-center rounded-xl border border-emerald-600 bg-emerald-50 text-emerald-800 font-bold text-xs shadow-xs">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease quantity of ${d.name}`}
+                                  onClick={() => void handleMenuDishDelta(d.id, inCartQty - 1)}
+                                  className="px-2.5 py-1.5 hover:bg-emerald-100 rounded-l-xl"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="px-2">{inCartQty}</span>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase quantity of ${d.name}`}
+                                  onClick={() => void handleMenuDishDelta(d.id, inCartQty + 1)}
+                                  className="px-2.5 py-1.5 hover:bg-emerald-100 rounded-r-xl"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleMenuDishDelta(d.id, 1, Boolean(diffRest))
+                                }
+                                className={`rounded-xl border px-4 py-1.5 text-xs font-extrabold shadow-2xs transition ${
+                                  d.safe_for_user && selectedRestaurant.is_open
+                                    ? 'border-emerald-600 bg-white text-emerald-700 hover:bg-emerald-600 hover:text-white'
+                                    : 'border-stone-300 bg-stone-100 text-stone-500 hover:border-rose-400 hover:text-rose-600'
+                                }`}
+                              >
+                                {diffRest ? 'REPLACE & ADD' : '+ ADD'}
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {messages.length === 0 && (
-              <div className="mx-auto max-w-xl pt-8 text-center space-y-4">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/20 text-orange-400">
-                  <Sparkles className="h-6 w-6" />
+          {/* TAB: TRACK ORDERS */}
+          {mainTab === 'orders' && (
+            <div className="space-y-3">
+              {orders.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500">
+                  No orders yet. Ask Genie or add a dish from Restaurants to see live SSE order
+                  tracking here.
                 </div>
+              ) : (
+                orders.map((o) => (
+                  <OrderTrackerCard
+                    key={o.id}
+                    order={o}
+                    onCancel={(id) => token && void api.cancelOrder(token, id)}
+                  />
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB: REAL-TIME SCENARIOS */}
+          {mainTab === 'scenarios' && (
+            <ScenariosPanel
+              city={user?.city ?? 'Bengaluru'}
+              forecast={suggestionsData?.forecast}
+              onRunScenario={(sc, applyPreset) => void handleRunScenario(sc, applyPreset)}
+              onCreateGroupOrder={() => void handleCreateGroupRoom()}
+            />
+          )}
+
+          {/* TAB: GROUP ORDER */}
+          {mainTab === 'group' && (
+            <div>
+              {!groupCode ? (
+                <div className="rounded-2xl border border-stone-200 bg-white p-6 text-center space-y-3 shadow-xs">
+                  <Users className="mx-auto h-8 w-8 text-[#FC8019]" />
+                  <h2 className="text-base font-bold text-stone-900">Group Order with Friends</h2>
+                  <p className="text-xs text-stone-500 max-w-md mx-auto">
+                    Generate a shared link so friends can add their dishes to one basket, then
+                    import it into your cart filtered by your dietary & allergen firewall.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateGroupRoom()}
+                    className="rounded-xl bg-[#FC8019] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#e86e0c]"
+                  >
+                    Create Shareable Group Link
+                  </button>
+                </div>
+              ) : (
+                <GroupOrderView
+                  code={groupCode}
+                  token={token}
+                  isHostView={true}
+                  onImportedToCart={() => {
+                    if (token) void refreshUserState(token);
+                    setCartExpanded(true);
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* TAB: MCP CLIENT CONFIG */}
+          {mainTab === 'mcp' && (
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-3 text-xs shadow-xs">
+              <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-semibold text-stone-100">
-                    What are you craving today{user ? `, ${user.name}` : ''}?
+                  <h2 className="text-sm font-bold text-stone-900">
+                    Remote Streamable HTTP MCP Endpoint
                   </h2>
-                  <p className="mt-1 text-xs text-stone-400">
-                    Genie searches menus, enforces your dietary/allergen guardrails in code, previews
-                    orders with confirmation IDs, and streams live status updates.
+                  <p className="text-stone-500 mt-0.5">
+                    Connect Claude Desktop, Cursor, or MCP Inspector directly to{' '}
+                    <code className="text-[#d96707] font-semibold">
+                      {window.location.origin}/mcp
+                    </code>
                   </p>
                 </div>
-                <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(mcpSnippet);
+                    setCopiedMcp(true);
+                    setTimeout(() => setCopiedMcp(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 font-semibold text-stone-800 hover:border-[#FC8019]"
+                >
+                  {copiedMcp ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedMcp ? 'Copied' : 'Copy Config'}
+                </button>
+              </div>
+              <pre className="overflow-x-auto rounded-xl bg-stone-900 p-3.5 font-mono text-[11px] text-emerald-300">
+                {mcpSnippet}
+              </pre>
+            </div>
+          )}
+        </main>
+
+        {/* RIGHT: Genie AI Co-Pilot + Sticky Live Cart */}
+        <aside className="flex w-full lg:w-[440px] xl:w-[470px] shrink-0 flex-col border-t lg:border-t-0 lg:border-l border-stone-200 bg-white min-h-[520px] lg:min-h-0">
+          {/* Co-Pilot Header */}
+          <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FC8019]/15 text-[#FC8019]">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-stone-900">Genie AI Co-Pilot</h2>
+                <p className="text-[11px] text-stone-500">
+                  Streams replies & live MCP tool calls
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeech();
+                setFollowUpChips([]);
+                setSessionId(undefined);
+                setMessages([]);
+              }}
+              className="rounded-xl border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:border-[#FC8019] hover:text-[#FC8019]"
+            >
+              + New Chat
+            </button>
+          </div>
+
+          {/* Chat Messages */}
+          <div className="flex-1 overflow-y-auto bg-[#FAF9F7] p-3.5 space-y-3">
+            {messages.length === 0 && (
+              <div className="space-y-3 pt-2">
+                <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 text-xs text-stone-700">
+                  <div className="font-bold text-stone-900 mb-1">
+                    Hi {user?.name ?? 'there'}! Tell me what to order.
+                  </div>
+                  I enforce your <strong>{user?.diet}</strong> diet
+                  {user && user.allergens.length > 0
+                    ? ` & block ${user.allergens.join(', ')}`
+                    : ''}
+                  , preview your cart before ordering, and track delivery live.
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400 px-1">
+                    Try asking Genie
+                  </div>
                   {quickPrompts.map((qp) => (
                     <button
                       key={qp}
                       type="button"
                       onClick={() => void sendChatMessage(qp)}
-                      className="rounded-xl border border-stone-800 bg-stone-900 px-3 py-2 text-xs text-stone-300 hover:border-orange-500/60 hover:text-stone-100 text-left"
+                      className="block w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-700 shadow-2xs hover:border-[#FC8019] hover:text-stone-950 transition"
                     >
                       “{qp}”
                     </button>
@@ -724,10 +1324,10 @@ export default function App() {
                   className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+                    className={`rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm ${
                       m.role === 'user'
-                        ? 'bg-orange-500 text-stone-950 font-medium'
-                        : 'border border-stone-800 bg-stone-900/80 text-stone-100 w-full max-w-2xl'
+                        ? 'max-w-[85%] bg-[#FC8019] text-white font-semibold shadow-xs'
+                        : 'w-full border border-stone-200 bg-white text-stone-800 shadow-2xs'
                     }`}
                   >
                     {m.role === 'assistant' && m.tool_calls && m.tool_calls.length > 0 && (
@@ -735,24 +1335,25 @@ export default function App() {
                     )}
 
                     <div className="whitespace-pre-wrap leading-relaxed">
-                      {m.content || (m.role === 'assistant' && sending ? 'Thinking...' : '')}
+                      {m.content || (m.role === 'assistant' && sending ? 'Genie is working...' : '')}
                     </div>
 
                     {linkedOrder && (
                       <div className="mt-3">
                         <OrderTrackerCard
                           order={linkedOrder}
+                          compact
                           onCancel={(id) => token && void api.cancelOrder(token, id)}
                         />
                       </div>
                     )}
 
                     {m.metrics && (
-                      <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-stone-500 border-t border-stone-800/80 pt-1.5">
-                        <div className="flex items-center gap-3">
-                          <span>{m.metrics.tool_calls_count} tool call(s)</span>
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-stone-400 border-t border-stone-100 pt-1.5">
+                        <div className="flex items-center gap-2.5">
+                          <span>{m.metrics.tool_calls_count} tools</span>
                           <span>{m.metrics.latency_ms}ms</span>
-                          <span>{m.metrics.total_tokens} tokens</span>
+                          <span>{m.metrics.total_tokens} tok</span>
                           <span>${m.metrics.estimated_cost_usd.toFixed(5)}</span>
                         </div>
                         {m.role === 'assistant' && m.content && (
@@ -761,16 +1362,15 @@ export default function App() {
                             onClick={() =>
                               speakingMsgId === m.id ? stopSpeech() : speakText(m.content, m.id)
                             }
-                            title={speakingMsgId === m.id ? 'Stop speaking' : 'Read reply aloud'}
-                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-stone-400 hover:bg-stone-800 hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-stone-500 hover:bg-stone-100 hover:text-emerald-700"
                           >
                             {speakingMsgId === m.id ? (
                               <>
-                                <Square className="h-3 w-3 text-rose-400" /> Stop
+                                <Square className="h-2.5 w-2.5 text-rose-600" /> Stop
                               </>
                             ) : (
                               <>
-                                <Play className="h-3 w-3" /> Speak
+                                <Play className="h-2.5 w-2.5" /> Speak
                               </>
                             )}
                           </button>
@@ -784,35 +1384,158 @@ export default function App() {
             <div ref={chatEndRef} />
           </div>
 
-          {/* Voice / Scenario Hints Bar */}
+          {/* Sticky Live Cart Summary + Expandable Basket */}
+          {cart && cart.items.length > 0 && (
+            <div className="border-t border-stone-200 bg-white">
+              <button
+                type="button"
+                onClick={() => setCartExpanded((v) => !v)}
+                aria-expanded={cartExpanded}
+                className="flex w-full items-center justify-between bg-emerald-600 px-3.5 py-2.5 text-white text-xs font-bold hover:bg-emerald-700 transition"
+              >
+                <span className="flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4" />
+                  <span>
+                    {cart.item_count} item{cart.item_count > 1 ? 's' : ''} · ₹{cart.total}
+                  </span>
+                  <span className="font-normal text-emerald-100 truncate max-w-[160px]">
+                    ({cart.restaurant_name})
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  {cartExpanded ? 'Hide Cart' : 'View Cart'}
+                  {cartExpanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4" />
+                  )}
+                </span>
+              </button>
+
+              {cartExpanded && (
+                <div className="max-h-60 overflow-y-auto bg-stone-50 p-3 space-y-2 border-b border-stone-200 text-xs">
+                  {cart.items.map((item) => (
+                    <div
+                      key={item.dish_id}
+                      className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-2.5 py-2"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="font-semibold text-stone-900 truncate">
+                          {item.dish_name}
+                        </div>
+                        <div className="text-[11px] text-stone-500">₹{item.unit_price} each</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Remove one ${item.dish_name}`}
+                          onClick={() =>
+                            token &&
+                            void api
+                              .modifyCart(token, {
+                                dish_id: item.dish_id,
+                                quantity: item.quantity - 1,
+                                mode: 'set',
+                              })
+                              .then(setCart)
+                          }
+                          className="rounded-lg border border-stone-200 p-1 hover:bg-stone-100"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="w-5 text-center font-bold">{item.quantity}</span>
+                        <button
+                          type="button"
+                          aria-label={`Add one ${item.dish_name}`}
+                          onClick={() =>
+                            token &&
+                            void api
+                              .modifyCart(token, {
+                                dish_id: item.dish_id,
+                                quantity: 1,
+                                mode: 'add',
+                              })
+                              .then(setCart)
+                          }
+                          className="rounded-lg border border-stone-200 p-1 hover:bg-stone-100"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                        <span className="w-11 text-right font-bold text-stone-900">
+                          ₹{item.line_total}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between text-[11px] text-stone-600 pt-1">
+                    <span>
+                      Subtotal ₹{cart.subtotal} + Delivery ₹{cart.delivery_fee} · ETA{' '}
+                      {cart.delivery_eta_minutes}m
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => token && void api.clearCart(token).then(setCart)}
+                      className="inline-flex items-center gap-1 text-rose-600 font-semibold hover:underline"
+                    >
+                      <Trash2 className="h-3 w-3" /> Clear
+                    </button>
+                  </div>
+
+                  {cart.over_user_budget && (
+                    <div className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      Above your ₹{cart.profile_constraints.budget} budget
+                    </div>
+                  )}
+                  {cart.requires_high_value_confirmation && (
+                    <div className="flex items-center gap-1.5 rounded-lg bg-rose-100 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      Over ₹2,000 — requires second confirmation
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void sendChatMessage('Preview my cart order')}
+                    className="w-full rounded-xl bg-[#FC8019] py-2 font-bold text-white hover:bg-[#e86e0c]"
+                  >
+                    Preview & Checkout via Genie
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Voice Status & Quick Follow-Up Chips */}
           {(voiceBanner || followUpChips.length > 0) && (
-            <div className="border-t border-stone-800/80 bg-stone-950/80 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              {voiceBanner ? (
-                <span className="text-amber-300 flex items-center gap-2">
+            <div
+              aria-live="polite"
+              className="border-t border-stone-200 bg-stone-50 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              {voiceBanner && (
+                <span className="text-[#d96707] font-medium flex items-center gap-2">
                   {voiceBanner}
                   {isSpeaking && (
                     <button
                       type="button"
                       onClick={stopSpeech}
-                      className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/30"
+                      className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 hover:bg-rose-200"
                     >
                       Stop Speaking
                     </button>
                   )}
                 </span>
-              ) : (
-                <span />
               )}
               {followUpChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-stone-500">Next step:</span>
                   {followUpChips.map((chip) => (
                     <button
                       key={chip}
                       type="button"
                       disabled={sending}
                       onClick={() => void sendChatMessage(chip)}
-                      className="rounded-lg border border-stone-700 bg-stone-900 px-2 py-0.5 text-[11px] text-stone-200 hover:border-orange-500 disabled:opacity-50"
+                      className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-stone-700 hover:border-[#FC8019] disabled:opacity-50"
                     >
                       {chip}
                     </button>
@@ -822,23 +1545,23 @@ export default function App() {
             </div>
           )}
 
-          {/* Chat Input Bar */}
+          {/* Chat Composer */}
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               void sendChatMessage();
             }}
-            className="border-t border-stone-800 bg-stone-900/80 p-3 flex items-center gap-2"
+            className="border-t border-stone-200 bg-white p-3 flex items-center gap-2"
           >
             <button
               type="button"
               onClick={toggleVoiceInput}
-              title={listening ? 'Mute / Stop Microphone' : 'Voice Ordering (English / Hinglish)'}
+              title={listening ? 'Stop Microphone' : 'Voice Ordering (English / Hinglish)'}
               aria-label={listening ? 'Stop voice input' : 'Start voice input'}
               className={`rounded-xl border p-2.5 transition ${
                 listening
-                  ? 'border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse'
-                  : 'border-stone-700 bg-stone-950 text-stone-300 hover:border-orange-500'
+                  ? 'border-rose-400 bg-rose-50 text-rose-600 animate-pulse'
+                  : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-[#FC8019]'
               }`}
             >
               {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -846,442 +1569,32 @@ export default function App() {
             <button
               type="button"
               onClick={toggleSpeakerMute}
-              title={speakReplies ? 'Mute Speaker' : 'Unmute Speaker (Read Replies Aloud)'}
+              title={speakReplies ? 'Mute Speaker' : 'Unmute Speaker'}
               aria-label={speakReplies ? 'Mute speaker' : 'Unmute speaker'}
               className={`rounded-xl border p-2.5 transition ${
                 speakReplies
-                  ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                  : 'border-stone-700 bg-stone-950 text-stone-400 hover:border-stone-600'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                  : 'border-stone-200 bg-stone-50 text-stone-500 hover:border-stone-300'
               }`}
             >
               {speakReplies ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
             <input
               type="text"
+              aria-label="Message Genie"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder='Ask Genie in English or Hinglish... e.g. "spicy veg under ₹300 in 30 mins"'
-              className="flex-1 rounded-xl border border-stone-700 bg-stone-950 px-3.5 py-2.5 text-sm text-stone-100 outline-none focus:border-orange-500"
+              placeholder='Ask Genie... "spicy veg under ₹300 in 30m"'
+              className="flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-stone-950 hover:bg-orange-400 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#FC8019] px-3.5 py-2 text-sm font-bold text-white shadow-xs hover:bg-[#e86e0c] disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
-              Send
             </button>
           </form>
-        </section>
-
-        {/* Right: Live Cart, Catalog, Orders, Group Orders, MCP Info */}
-        <aside className="flex w-full lg:w-[440px] shrink-0 flex-col bg-stone-900/50 min-h-0">
-          <div className="grid grid-cols-6 border-b border-stone-800 text-[11px] font-medium">
-            <button
-              type="button"
-              onClick={() => setRightTab('cart')}
-              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
-                rightTab === 'cart'
-                  ? 'border-orange-500 text-orange-400'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              <ShoppingCart className="h-3.5 w-3.5" />
-              Cart ({cart?.item_count ?? 0})
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightTab('catalog')}
-              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
-                rightTab === 'catalog'
-                  ? 'border-orange-500 text-orange-400'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              <StoreIcon className="h-3.5 w-3.5" />
-              Menus
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightTab('orders')}
-              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
-                rightTab === 'orders'
-                  ? 'border-orange-500 text-orange-400'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              <Package className="h-3.5 w-3.5" />
-              Orders ({orders.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightTab('scenarios')}
-              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
-                rightTab === 'scenarios'
-                  ? 'border-orange-500 text-orange-400'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Cases
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightTab('group')}
-              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
-                rightTab === 'group'
-                  ? 'border-orange-500 text-orange-400'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Group
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightTab('mcp')}
-              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 ${
-                rightTab === 'mcp'
-                  ? 'border-orange-500 text-orange-400'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              <Terminal className="h-3.5 w-3.5" />
-              MCP
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4">
-            {/* LIVE CART PANEL */}
-            {rightTab === 'cart' && (
-              <div className="space-y-3">
-                {!cart || cart.items.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-stone-800 p-6 text-center text-xs text-stone-500">
-                    Your live cart is empty. Ask Genie to add dishes or browse Menus.
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="font-semibold text-stone-100">{cart.restaurant_name}</h3>
-                        <p className="text-xs text-stone-400">
-                          Est. Delivery: {cart.delivery_eta_minutes} mins
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => token && void api.clearCart(token).then(setCart)}
-                        className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Clear
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
-                      {cart.items.map((item) => (
-                        <div
-                          key={item.dish_id}
-                          className="flex items-center justify-between rounded-xl border border-stone-800 bg-stone-950/70 p-2.5 text-xs"
-                        >
-                          <div>
-                            <div className="font-medium text-stone-100">{item.dish_name}</div>
-                            <div className="text-stone-500">
-                              ₹{item.unit_price} each · spice {item.spice_level}/5
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                token &&
-                                void api
-                                  .modifyCart(token, {
-                                    dish_id: item.dish_id,
-                                    quantity: item.quantity - 1,
-                                    mode: 'set',
-                                  })
-                                  .then(setCart)
-                              }
-                              className="rounded border border-stone-700 p-1 hover:bg-stone-800"
-                            >
-                              <Minus className="h-3 w-3" />
-                            </button>
-                            <span className="w-5 text-center font-semibold">{item.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                token &&
-                                void api
-                                  .modifyCart(token, {
-                                    dish_id: item.dish_id,
-                                    quantity: 1,
-                                    mode: 'add',
-                                  })
-                                  .then(setCart)
-                              }
-                              className="rounded border border-stone-700 p-1 hover:bg-stone-800"
-                            >
-                              <Plus className="h-3 w-3" />
-                            </button>
-                            <span className="w-12 text-right font-semibold text-stone-200">
-                              ₹{item.line_total}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="rounded-xl border border-stone-800 bg-stone-950/90 p-3 text-xs space-y-1.5">
-                      <div className="flex justify-between text-stone-400">
-                        <span>Subtotal</span>
-                        <span>₹{cart.subtotal}</span>
-                      </div>
-                      <div className="flex justify-between text-stone-400">
-                        <span>Delivery fee (free ≥ ₹499)</span>
-                        <span>₹{cart.delivery_fee}</span>
-                      </div>
-                      <div className="flex justify-between border-t border-stone-800 pt-1.5 text-sm font-bold text-stone-100">
-                        <span>Total</span>
-                        <span>₹{cart.total}</span>
-                      </div>
-
-                      {cart.over_user_budget && (
-                        <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-amber-300">
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                          Above your ₹{cart.profile_constraints.budget} budget
-                        </div>
-                      )}
-                      {cart.requires_high_value_confirmation && (
-                        <div className="mt-1 flex items-center gap-1.5 rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-rose-300">
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                          Over ₹2,000 — requires second explicit confirmation
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void sendChatMessage('Preview my cart order')}
-                      className="w-full rounded-xl bg-orange-500 py-2 text-xs font-semibold text-stone-950 hover:bg-orange-400"
-                    >
-                      Ask Genie to Preview & Checkout
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* CATALOG BROWSER */}
-            {rightTab === 'catalog' && (
-              <div className="space-y-3">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void loadCatalog(token, catalogQuery);
-                  }}
-                  className="flex gap-2"
-                >
-                  <input
-                    type="text"
-                    value={catalogQuery}
-                    onChange={(e) => setCatalogQuery(e.target.value)}
-                    placeholder="Search restaurants or dishes..."
-                    className="flex-1 rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs text-stone-100"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-medium hover:bg-stone-700"
-                  >
-                    Filter
-                  </button>
-                </form>
-
-                {catalogError && (
-                  <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
-                    {catalogError}
-                  </div>
-                )}
-
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {restaurants.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={async () => {
-                        setSelectedRestaurant(r);
-                        const menu = await api.getMenu(token, r.id);
-                        setSelectedMenu(menu.dishes);
-                      }}
-                      className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-left text-xs ${
-                        selectedRestaurant?.id === r.id
-                          ? 'border-orange-500 bg-orange-500/15 text-orange-200'
-                          : 'border-stone-800 bg-stone-950 text-stone-300'
-                      }`}
-                    >
-                      <div className="font-semibold flex items-center gap-1">
-                        {r.name}
-                        {!r.is_open && (
-                          <span className="rounded bg-rose-500/20 px-1 text-[9px] text-rose-300">
-                            CLOSED
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-stone-500">
-                        {r.cuisine} · ★{r.rating} · ~{r.min_eta_minutes}m
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {selectedRestaurant && (
-                  <div className="space-y-2">
-                    <div className="rounded-lg bg-stone-950/60 p-2.5 text-xs">
-                      <div className="font-semibold text-stone-100">
-                        {selectedRestaurant.name} ({selectedRestaurant.id})
-                      </div>
-                      <div className="text-stone-400 mt-0.5">{selectedRestaurant.description}</div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      {selectedMenu.map((d) => (
-                        <div
-                          key={d.id}
-                          className={`flex items-center justify-between rounded-lg border p-2 text-xs ${
-                            d.safe_for_user
-                              ? 'border-stone-800 bg-stone-950/70'
-                              : 'border-rose-900/50 bg-rose-950/20 opacity-75'
-                          }`}
-                        >
-                          <div>
-                            <div className="font-medium text-stone-200">
-                              {d.name}{' '}
-                              <span className="text-[10px] text-stone-500">({d.id})</span>
-                            </div>
-                            <div className="text-[11px] text-stone-500">
-                              ₹{d.price} · {d.veg_type} {d.jain_friendly ? '· Jain' : ''} · spice{' '}
-                              {d.spice_level}/5 · ETA {d.delivery_eta_minutes}m
-                              {d.allergens.length > 0 ? ` · [${d.allergens.join(', ')}]` : ''}
-                            </div>
-                            {!d.safe_for_user && (
-                              <div className="text-[10px] text-rose-400 mt-0.5">
-                                Blocked: {d.blocked_reasons[0]}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void handleCatalogAddDish(d.id)}
-                            className="shrink-0 rounded-md bg-stone-800 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-stone-700"
-                          >
-                            + Add
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ORDERS + LIVE SSE TRACKER */}
-            {rightTab === 'orders' && (
-              <div className="space-y-3">
-                {orders.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-stone-800 p-6 text-center text-xs text-stone-500">
-                    No orders placed yet. Live order updates stream automatically over SSE here.
-                  </div>
-                ) : (
-                  orders.map((o) => (
-                    <OrderTrackerCard
-                      key={o.id}
-                      order={o}
-                      onCancel={(id) => token && void api.cancelOrder(token, id)}
-                    />
-                  ))
-                )}
-              </div>
-            )}
-
-            {/* REAL-TIME SCENARIOS */}
-            {rightTab === 'scenarios' && (
-              <ScenariosPanel
-                city={user?.city ?? 'Bengaluru'}
-                forecast={suggestionsData?.forecast}
-                onRunScenario={(sc, applyPreset) => void handleRunScenario(sc, applyPreset)}
-                onCreateGroupOrder={() => void handleCreateGroupRoom()}
-              />
-            )}
-
-            {/* GROUP ORDER (BONUS) */}
-            {rightTab === 'group' && (
-              <div className="space-y-3">
-                {!groupCode ? (
-                  <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-4 text-center space-y-3">
-                    <Users className="mx-auto h-7 w-7 text-orange-400" />
-                    <div className="text-sm font-semibold">Group Order with Friends</div>
-                    <p className="text-xs text-stone-400">
-                      Generate a shared link so friends can add their dishes to one combined order,
-                      then import it into your guarded cart.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void handleCreateGroupRoom()}
-                      className="rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-stone-950 hover:bg-orange-400"
-                    >
-                      Create Group Order Link
-                    </button>
-                  </div>
-                ) : (
-                  <GroupOrderView
-                    code={groupCode}
-                    token={token}
-                    isHostView={true}
-                    onImportedToCart={() => {
-                      if (token) void refreshUserState(token);
-                      setRightTab('cart');
-                    }}
-                  />
-                )}
-              </div>
-            )}
-
-            {/* MCP CLIENT CONFIG */}
-            {rightTab === 'mcp' && (
-              <div className="space-y-3 text-xs">
-                <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-3 space-y-2">
-                  <div className="font-semibold text-stone-100">
-                    Remote Streamable HTTP MCP Endpoint
-                  </div>
-                  <p className="text-stone-400">
-                    Connect Claude Desktop, Cursor, or MCP Inspector directly to{' '}
-                    <code className="text-amber-300">{window.location.origin}/mcp</code> using your
-                    personal Bearer token.
-                  </p>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(mcpSnippet);
-                        setCopiedMcp(true);
-                        setTimeout(() => setCopiedMcp(false), 1800);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-stone-700 bg-stone-900 px-2.5 py-1 text-stone-200 hover:border-orange-500"
-                    >
-                      {copiedMcp ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedMcp ? 'Copied JSON' : 'Copy Config'}
-                    </button>
-                  </div>
-                  <pre className="overflow-x-auto rounded-lg bg-stone-900 p-2.5 font-mono text-[11px] text-emerald-300">
-                    {mcpSnippet}
-                  </pre>
-                </div>
-              </div>
-            )}
-          </div>
         </aside>
       </div>
 
