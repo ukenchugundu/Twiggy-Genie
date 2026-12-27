@@ -386,3 +386,107 @@ test('CRM & Popular Delivery Queries: loyalty summary, receipt invoice, auto-cre
     await store.close();
   }
 });
+
+test('Genie Unified Capabilities: location search/set, injection guard, weather, preference memory, clear cart, and group orders', async () => {
+  const store = new SqliteStore(':memory:');
+  await store.init();
+  let port = 0;
+  const bundle = await createApp(store, {
+    stepDelayMs: 60,
+    mcpUrlResolver: () => `http://127.0.0.1:${port}/mcp`,
+  });
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = bundle.app.listen(0, '127.0.0.1', () => {
+      port = (s.address() as AddressInfo).port;
+      resolve(s);
+    });
+  });
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const tokRes = await fetch(`${baseUrl}/api/eval/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 }),
+    });
+    const { user } = (await tokRes.json()) as { user: { id: string } };
+    const fullUser = (await store.getUserById(user.id))!;
+
+    // 1. Live/simulated weather + contextual suggestions via Genie tool
+    const wResp = await bundle.genie.executeExtraTool(
+      'genie_get_weather_and_suggestions',
+      { city: 'Mumbai', weather_mode: 'rainy' },
+      fullUser,
+    );
+    assert.equal(wResp.isError, false);
+    const wData = wResp.result as { forecast: { city: string; category: string } };
+    assert.equal(wData.forecast.city, 'Mumbai');
+    assert.equal(wData.forecast.category, 'rainy');
+
+    // 2. Delivery location relocation + injection block
+    const injLoc = await bundle.genie.executeExtraTool(
+      'genie_set_delivery_location',
+      { query: '221B Baker Street' },
+      fullUser,
+    );
+    assert.equal(injLoc.isError, true);
+
+    const okLoc = await bundle.genie.executeExtraTool(
+      'genie_set_delivery_location',
+      { query: 'Indiranagar', city: 'Bengaluru' },
+      fullUser,
+    );
+    assert.equal(okLoc.isError, false);
+    assert.ok(okLoc.updatedUser);
+    assert.equal(okLoc.updatedUser!.city, 'Bengaluru');
+
+    // 3. Preference memory tool & clear cart tool
+    await bundle.commerce.addToCart(fullUser, { dish_id: 'D0001', quantity: 1 });
+    const clrResp = await bundle.genie.executeExtraTool('genie_clear_cart', {}, fullUser);
+    assert.equal(clrResp.isError, false);
+    assert.equal((clrResp.updatedCart as { item_count: number }).item_count, 0);
+
+    const memResp = await bundle.genie.executeExtraTool('genie_get_preference_memory', {}, fullUser);
+    assert.equal(memResp.isError, false);
+
+    // 4. Create & import Group Order via Genie tools (verifies diet guardrail skips nonveg item D0002)
+    const grpCreate = await bundle.genie.executeExtraTool(
+      'genie_create_group_order',
+      { restaurant_id: 'R001' },
+      fullUser,
+    );
+    assert.equal(grpCreate.isError, false);
+    const { group } = grpCreate.result as { group: { code: string } };
+    assert.ok(group.code.startsWith('GRP-'));
+
+    await fetch(`${baseUrl}/api/group-orders/${group.code}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ participant_name: 'Friend1', dish_id: 'D0001', quantity: 1 }),
+    });
+    await fetch(`${baseUrl}/api/group-orders/${group.code}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ participant_name: 'Friend2', dish_id: 'D0002', quantity: 1 }),
+    });
+
+    const grpImp = await bundle.genie.executeExtraTool(
+      'genie_import_group_order',
+      { code: group.code },
+      fullUser,
+    );
+    assert.equal(grpImp.isError, false);
+    const impResult = grpImp.result as {
+      cart: { items: Array<{ dish_id: string }> };
+      skipped: Array<{ dish_id: string }>;
+    };
+    assert.equal(impResult.cart.items.length, 1);
+    assert.equal(impResult.cart.items[0].dish_id, 'D0001');
+    assert.equal(impResult.skipped.length, 1);
+    assert.equal(impResult.skipped[0].dish_id, 'D0002');
+  } finally {
+    bundle.simulator.stopAll();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await store.close();
+  }
+});

@@ -9,6 +9,7 @@ import {
   createAuthMiddleware,
 } from '../services/auth.js';
 import type { CommerceService } from '../services/commerce.js';
+import { createGroupOrderRoom, importGroupOrderToCart } from '../services/groupOrders.js';
 import { GuardrailError, assertRestaurantOpen } from '../services/guardrails.js';
 
 export function createGroupOrdersRouter(
@@ -20,41 +21,19 @@ export function createGroupOrdersRouter(
   const requireAuth = createAuthMiddleware(authService);
 
   router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const code = `GRP-${randomUUID().slice(0, 6).toUpperCase()}`;
-    const restaurantId =
-      typeof req.body?.restaurant_id === 'string' && req.body.restaurant_id.trim()
-        ? req.body.restaurant_id.trim()
-        : null;
-
-    let restaurantName: string | null = null;
-    if (restaurantId) {
-      const rest = await store.getRestaurantById(restaurantId);
-      if (!rest) {
-        res.status(404).json({ error: `Restaurant ${restaurantId} not found.` });
+    try {
+      const restaurantId =
+        typeof req.body?.restaurant_id === 'string' ? req.body.restaurant_id : undefined;
+      const group = await createGroupOrderRoom(store, req.user!, restaurantId);
+      res.status(201).json(group);
+    } catch (err) {
+      if (err instanceof GuardrailError) {
+        res.status(err.statusCode).json({ error_code: err.code, error: err.message });
         return;
       }
-      if (!rest.is_open) {
-        res.status(400).json({ error: `Restaurant "${rest.name}" is closed.` });
-        return;
-      }
-      restaurantName = rest.name;
+      const msg = err instanceof Error ? err.message : 'Failed to create group order';
+      res.status(500).json({ error: msg });
     }
-
-    const now = new Date();
-    const group: GroupOrder = {
-      code,
-      host_user_id: req.user!.id,
-      host_name: req.user!.name,
-      city: req.user!.city,
-      restaurant_id: restaurantId,
-      restaurant_name: restaurantName,
-      status: 'OPEN',
-      participants: [],
-      created_at: now.toISOString(),
-      expires_at: new Date(now.getTime() + 4 * 60 * 60 * 1000).toISOString(),
-    };
-    await store.createGroupOrder(group);
-    res.status(201).json(group);
   });
 
   router.get('/:code', async (req, res) => {
@@ -159,47 +138,22 @@ export function createGroupOrdersRouter(
   });
 
   router.post('/:code/import-to-cart', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const group = await store.getGroupOrder(String(req.params.code).toUpperCase());
-    if (!group) {
-      res.status(404).json({ error: 'Group order room not found.' });
-      return;
-    }
-    if (group.host_user_id !== req.user!.id) {
-      res.status(403).json({ error: 'Only the host can import this group basket to cart.' });
-      return;
-    }
-    const allItems = group.participants.flatMap((p) => p.items);
-    if (allItems.length === 0) {
-      res.status(400).json({ error: 'Group basket is empty.' });
-      return;
-    }
-
-    const aggregated = new Map<string, number>();
-    for (const item of allItems) {
-      aggregated.set(item.dish_id, (aggregated.get(item.dish_id) ?? 0) + item.quantity);
-    }
-
-    const skipped: Array<{ dish_id: string; reason: string }> = [];
-    let cleared = false;
-    for (const [dish_id, quantity] of aggregated.entries()) {
-      try {
-        await commerce.addToCart(req.user!, {
-          dish_id,
-          quantity,
-          mode: 'add',
-          clear_existing: !cleared,
-        });
-        cleared = true;
-      } catch (err) {
-        skipped.push({
-          dish_id,
-          reason: err instanceof Error ? err.message : 'Blocked by user guardrails',
-        });
+    try {
+      const { cart, skipped } = await importGroupOrderToCart(
+        store,
+        commerce,
+        req.user!,
+        String(req.params.code),
+      );
+      res.json({ cart, skipped });
+    } catch (err) {
+      if (err instanceof GuardrailError) {
+        res.status(err.statusCode).json({ error_code: err.code, error: err.message });
+        return;
       }
+      const msg = err instanceof Error ? err.message : 'Failed to import group order';
+      res.status(500).json({ error: msg });
     }
-
-    const cart = await commerce.viewCart(req.user!);
-    res.json({ cart, skipped });
   });
 
   return router;

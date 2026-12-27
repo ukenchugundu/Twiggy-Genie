@@ -578,6 +578,23 @@ export default function App() {
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantMsgId ? { ...m, order_id: placed.id } : m)),
             );
+          } else if (eventName === 'profile_updated') {
+            const nextUser = data.user as PublicUser;
+            setUser(nextUser);
+            setSelectedRestaurant(null);
+            setSelectedMenu([]);
+            pushTelemetry(
+              'location',
+              'Genie Updated Profile',
+              `${nextUser.city} · ${nextUser.address} · Budget ₹${nextUser.budget}`,
+              'ok',
+            );
+          } else if (eventName === 'group_created') {
+            const grp = data.group as { code?: string };
+            if (grp?.code) {
+              setGroupCode(grp.code);
+              pushTelemetry('mcp', 'Genie Created Group Room', `Share link /?group=${grp.code}`, 'ok');
+            }
           } else if (eventName === 'done') {
             const finalReply = String(data.reply ?? '');
             const metrics = data.metrics as ChatMessage['metrics'];
@@ -714,11 +731,12 @@ export default function App() {
     const list = [
       'Order something spicy under ₹300 that arrives in 30 minutes',
       'Kuch teekha aur sasta order karo under ₹250',
+      'Move my delivery location to Indiranagar, Bengaluru',
+      'Check live weather forecast & suggest matching safe dishes',
+      'Start a shareable group order link for friends',
       'Where is my latest order right now? Show live status & ETA',
       'I had a missing item in my last order — check refund / credit',
       'Show my itemized receipt, total spend & Twiggy loyalty tier',
-      'Make it two',
-      'Something nice',
     ];
     if (suggestionsData?.usualRestaurant) {
       list.unshift(`Order my usual from ${suggestionsData.usualRestaurant}`);
