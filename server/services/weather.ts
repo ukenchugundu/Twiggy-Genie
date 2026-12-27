@@ -155,7 +155,7 @@ export async function getLiveWeatherForecast(
       `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m` +
       `&hourly=temperature_2m,precipitation_probability,weather_code&forecast_days=1&timezone=Asia%2FKolkata`;
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
 
     const json = (await res.json()) as {
