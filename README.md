@@ -27,7 +27,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, confirmation ID d
   - **Hinglish**: Natural support for Hinglish queries (`"teekha"`, `"sasta"`, `"jaldi"`, `"kam mirchi"`, `"do plate"`).
   - **Group Orders**: Create a shareable `/?group=GRP-XXXX` link where friends add items and the host imports the basket through dietary/allergen guardrails.
   - **Time-of-Day & Weather Suggestions**: Context-aware meal suggestions by IST hour and Open-Meteo live weather telemetry.
-  - **Map & Location Service (`server/services/location.ts`, `client/src/components/LiveDeliveryMap.tsx`)**: Interactive Leaflet street map (with Dispatch Radar toggle), browser GPS `Locate Me`, draggable delivery pin & map pin-drop, OpenStreetMap Nominatim search & reverse geocoding (`/api/location/*`), OSRM street route polyline with animated courier tracking, and live Haversine ETA + hyperlocal weather recalculation on pin moves.
+  - **Location Service & Live Dispatch Radar (`server/services/location.ts`, `client/src/components/LiveDeliveryRadar.tsx`)**: Browser GPS `Locate Me`, OpenStreetMap Nominatim address search & reverse geocoding (`/api/location/*`), quick city neighborhood pins, OSRM road-distance/ETA computation, and animated live SVG delivery radar.
 
 ---
 

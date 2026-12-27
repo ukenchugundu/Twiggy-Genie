@@ -31,7 +31,7 @@ Notice that **Genie connects to `/mcp` using the official `@modelcontextprotocol
 - **Catalog**: Seeded idempotently from the 120 restaurants (`R001`–`R120`) and 3,000 dishes (`D0001`–`D3000`) across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Chennai).
 - **Delivery ETA**: `prep_minutes + max(4, round(3 + haversineKm(user, restaurant) * 1.5))`.
 - **Closed Restaurant Enforcement**: Restaurants with `is_open === false` are surfaced accurately during lookup but blocked in code from `add_to_cart`, `preview_order`, and `place_order`.
-- **Map & Location Service (`server/services/location.ts`, `server/routes/location.ts`)**: Exposes `/api/location/hubs`, `/api/location/search`, `/api/location/reverse`, and `/api/location/route` powered by OpenStreetMap Nominatim geocoding, curated 6-city hubs, OSRM street routing, and nearest-service-city zone detection so pin moves dynamically recompute ETAs and weather.
+- **Location Service (`server/services/location.ts`, `server/routes/location.ts`)**: Exposes `/api/location/hubs`, `/api/location/search`, `/api/location/reverse`, and `/api/location/route` powered by OpenStreetMap Nominatim geocoding, curated 6-city hubs, OSRM routing, and nearest-service-city zone detection so pin moves dynamically recompute ETAs and weather for the Live Dispatch Radar.
 - **Order Lifecycle Simulator**: Transitions `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` via scheduled timers and pushes real-time `order_update` Server-Sent Events (SSE) over `/api/orders/stream` and `/api/orders/:id/stream`.
 
 ### 2.3 Remote Streamable HTTP MCP Server (`server/mcp/server.ts`, `server/mcp/router.ts`)

@@ -37,7 +37,7 @@ import { api, streamGenieChat } from './api';
 import { AuthProfileModal } from './components/AuthProfileModal';
 import { getCuisineVisual, VegBadge } from './components/FoodMarks';
 import { GroupOrderView } from './components/GroupOrderView';
-import { LiveDeliveryMap } from './components/LiveDeliveryMap';
+import { LiveDeliveryRadar } from './components/LiveDeliveryRadar';
 import { OrderTrackerCard } from './components/OrderTrackerCard';
 import { ScenariosPanel, type DemoScenario } from './components/ScenariosPanel';
 import { ToolTrace } from './components/ToolTrace';
@@ -1094,8 +1094,8 @@ export default function App() {
 
         {/* ZONE 2 (CENTER 5 cols): LIVE RADAR + DYNAMIC CONTEXT CANVAS */}
         <main className="lg:col-span-5 overflow-y-auto p-3.5 space-y-3.5 bg-[#0E0D0B]">
-          {/* Interactive Street Map & Location Service (with Radar Toggle) */}
-          <LiveDeliveryMap
+          {/* Live Dispatch Radar & Location Service */}
+          <LiveDeliveryRadar
             user={user}
             restaurants={restaurants}
             selectedRestaurant={selectedRestaurant}
